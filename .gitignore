@@ -1,0 +1,14 @@
+.spectra/
+
+# Local builds, dependencies and runtime configuration
+node_modules/
+main.js
+styles.css
+dist/
+coverage/
+*.zip
+.DS_Store
+data.json
+client_secret*.json
+credentials*.json
+.env*

@@ -1,0 +1,48 @@
+.div-auth {
+  overflow-wrap: anywhere;
+  color: var(--text-normal);
+  max-width: 42rem;
+  margin-inline: auto;
+}
+.div-auth h3 { margin-block: 0 0.65rem; }
+.div-auth :is(p, li, label, summary, [role=status]) {
+  line-height: 1.6;
+  margin-block: 0.55rem;
+  font-size: var(--font-ui-medium);
+}
+.div-auth :is(ol, p, [role=status]) { color: var(--text-muted); }
+.div-auth [role=status]:empty { display: none; }
+.div-auth [role=status].div-auth-error { color: var(--text-error); }
+.div-auth .div-auth-group + .div-auth-status + .div-auth-group,
+.div-auth .div-auth-details {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 1rem;
+  margin-top: 1.1rem;
+}
+.div-auth ol { padding-inline-start: 1.4em; }
+.div-auth :is(code, label) { display: block; }
+.div-auth code { white-space: normal; user-select: text; -webkit-user-select: text; }
+.div-auth .div-auth-key { font-size: 1.15em; font-weight: 600; letter-spacing: 0.04em; }
+.div-auth :is(input[type=password], input[type=text], textarea) {
+  display: block;
+  min-height: 44px;
+  width: 100%;
+  margin-block-start: 0.35rem;
+  font-size: 16px;
+}
+.div-auth :is(button, summary) {
+  min-height: 44px;
+  max-width: calc(100% - 0.4rem);
+  height: auto;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  margin: 0.55rem 0.4rem 0.25rem 0;
+  white-space: normal;
+  cursor: pointer;
+}
+.div-auth [hidden] { display: none; }
+.div-auth-pack {
+  padding: 0.85rem;
+  background: var(--background-secondary);
+  border-radius: var(--radius-m);
+}

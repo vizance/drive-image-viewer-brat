@@ -1,0 +1,323 @@
+import { Prec, StateEffect, StateField, type EditorState, type Text, type Transaction } from '@codemirror/state';
+import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
+import { editorLivePreviewField, MarkdownRenderChild, type MarkdownPostProcessorContext } from 'obsidian';
+import { parseDriveLink, type PreviewManager } from './preview';
+
+type Mounts = Pick<PreviewManager, 'mount'>;
+type Release = () => void;
+const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const propertySeparator = /^---[ \t]*$/;
+
+export function standaloneLink(line: string): string | null {
+  if (line.length > 4096 || /^ {4}/.test(line) || /[\x00-\x1f]/.test(line)) return null;
+  const s = line.trim();
+  const link = /^\[[^\[\]]*\]\((https:\/\/[^\s<>\\()]+)\)$/.exec(s)?.[1]
+    ?? /^<(https:\/\/[^\s<>\\]+)>$/.exec(s)?.[1]
+    ?? s;
+  return link.startsWith('https://') && parseDriveLink(link) ? link : null;
+}
+
+// Keep readiness scoped to the mounted DOM. Repeated URLs in the same note are independent.
+const readyByView = new WeakMap<EditorView, Map<HTMLElement, string>>();
+const scheduled = new WeakSet<EditorView>();
+const loaded = StateEffect.define<ReadonlyMap<number, string>>();
+const reveal = StateEffect.define<number>();
+
+function imageLine(view: EditorView, box: HTMLElement, url: string) {
+  if (!view.contentDOM.contains(box)) return null;
+  try {
+    const line = view.state.doc.lineAt(view.posAtDOM(box));
+    return standaloneLink(line.text) === url ? line : null;
+  } catch {
+    // A view can be detached during document replacement.
+    return null;
+  }
+}
+
+// Mounting and destruction can happen inside a CodeMirror update. Coalesce all
+// reports from that update and resolve positions only after the DOM is stable.
+function syncLoaded(view: EditorView) {
+  if (scheduled.has(view)) return;
+  scheduled.add(view);
+  queueMicrotask(() => {
+    scheduled.delete(view);
+    if (!view.dom.isConnected || !view.state.field(editorLivePreviewField, false)) return;
+    const sources = new Map<number, string>();
+    readyByView.get(view)?.forEach((url, box) => {
+      const line = imageLine(view, box, url);
+      if (line) sources.set(line.from, url);
+    });
+    view.dispatch({ effects: loaded.of(sources) });
+  });
+}
+
+// CodeMirror can reuse a DOM node for an equivalent widget instance.
+const releases = new WeakMap<HTMLElement, Release>();
+class ImageWidget extends WidgetType {
+  constructor(readonly url: string, readonly previews: Mounts) { super(); }
+  eq(other: WidgetType): boolean {
+    return other instanceof ImageWidget && this.url === other.url && this.previews === other.previews;
+  }
+  get estimatedHeight(): number { return 212; }
+  toDOM(view: EditorView): HTMLElement {
+    const box = view.dom.ownerDocument.createElement('div');
+    box.className = 'div-editor-preview';
+    let active = true;
+    const ready = readyByView.get(view) ?? new Map<HTMLElement, string>();
+    readyByView.set(view, ready);
+    const release = this.previews.mount(box, this.url, {
+      ready: (success: boolean) => {
+        if (!active || ready.has(box) === success) return;
+        if (success) ready.set(box, this.url);
+        else ready.delete(box);
+        syncLoaded(view);
+      },
+      reveal: () => {
+        if (!active || !ready.has(box)) return;
+        const line = imageLine(view, box, this.url);
+        if (!line) return;
+        // Keep focus synchronous with the gesture so iOS can show its keyboard.
+        const anchor = line.from + line.text.lastIndexOf(this.url) + this.url.length;
+        view.dispatch({ effects: reveal.of(line.from), selection: { anchor }, scrollIntoView: true });
+        view.focus();
+      }
+    });
+    const Observer = box.ownerDocument.defaultView?.ResizeObserver;
+    const observer = Observer && new Observer(() => { if (box.isConnected) view.requestMeasure(); });
+    observer?.observe(box);
+    releases.set(box, () => {
+      active = false;
+      if (ready.delete(box)) syncLoaded(view);
+      observer?.disconnect();
+      release();
+    });
+    return box;
+  }
+  destroy(dom: HTMLElement): void {
+    releases.get(dom)?.();
+    releases.delete(dom);
+  }
+}
+
+interface LinkIndex {
+  decorations: DecorationSet;
+  protectedLines: Set<number>;
+}
+
+function widget(url: string, pos: number, previews: Mounts) {
+  return Decoration.widget({ widget: new ImageWidget(url, previews), block: true, side: 1 }).range(pos);
+}
+
+// Only the currently open document is inspected. No vault lookup or disk reads.
+function scan(doc: Text, previews: Mounts): LinkIndex {
+  const ranges = [];
+  const protectedLines = new Set<number>();
+  let marker = '', inProperties = false, end = -1, number = 0;
+  for (const line of doc.iterLines()) {
+    number++;
+    end += 1 + line.length;
+    if (number === 1 && propertySeparator.test(line)) {
+      inProperties = true;
+      protectedLines.add(number);
+      continue;
+    }
+    if (inProperties) {
+      if (propertySeparator.test(line)) inProperties = false;
+      protectedLines.add(number);
+      continue;
+    }
+    const match = fence.exec(line);
+    if (marker) {
+      if (match && match[1][0] === marker[0] && match[1].length >= marker.length && !match[2].trim()) marker = '';
+      protectedLines.add(number);
+      continue;
+    }
+    if (match && (match[1][0] !== '`' || !match[2].includes('`'))) {
+      marker = match[1];
+      protectedLines.add(number);
+      continue;
+    }
+    const url = standaloneLink(line);
+    if (url) ranges.push(widget(url, end, previews));
+  }
+  return { decorations: Decoration.set(ranges), protectedLines };
+}
+
+// For ordinary typing, remap positions and inspect just the edited line.
+// Structural edits can change the interpretation of every line after the edit.
+function updateNote(previous: LinkIndex, tr: Transaction, previews: Mounts): LinkIndex {
+  const oldDoc = tr.startState.doc, doc = tr.newDoc;
+  let start = doc.length, end = 0;
+  tr.changes.iterChangedRanges((_a, _b, from, to) => {
+    start = Math.min(start, from);
+    end = Math.max(end, to);
+  });
+  const current = doc.lineAt(start);
+  if (oldDoc.lines !== doc.lines || end > current.to) return scan(doc, previews);
+  const old = oldDoc.line(current.number);
+  if (fence.test(current.text) || fence.test(old.text) ||
+    propertySeparator.test(current.text) || propertySeparator.test(old.text)) return scan(doc, previews);
+
+  const url = !previous.protectedLines.has(current.number) && standaloneLink(current.text);
+  return {
+    protectedLines: previous.protectedLines,
+    decorations: previous.decorations.map(tr.changes).update({
+      filterFrom: current.from, filterTo: current.to,
+      filter: pos => pos < current.from || pos > current.to,
+      add: url ? [widget(url, current.to, previews)] : []
+    })
+  };
+}
+
+interface NoteState extends LinkIndex {
+  loaded: ReadonlyMap<number, string>;
+  editing: number | null;
+  concealed: DecorationSet;
+}
+
+function initial(doc: Text, previews: Mounts): NoteState {
+  return { ...scan(doc, previews), loaded: new Map(), editing: null, concealed: Decoration.none };
+}
+
+function moveSources(previous: NoteState, tr: Transaction): ReadonlyMap<number, string> {
+  if (!tr.docChanged || !previous.loaded.size) return previous.loaded;
+  const next = new Map<number, string>();
+  for (const [start, url] of previous.loaded) {
+    const line = tr.newDoc.lineAt(tr.changes.mapPos(start, 1));
+    if (standaloneLink(line.text) === url) next.set(line.from, url);
+  }
+  return next;
+}
+
+// Replacing only inline source independently from the block widget keeps the
+// mounted image (including its decoded bytes) alive when the line is revealed.
+function updateDisclosure(previous: NoteState, tr: Transaction, previews: Mounts): NoteState {
+  let sources = moveSources(previous, tr);
+  const cursor = tr.newSelection.main.head;
+  const line = tr.newDoc.lineAt(cursor);
+  let editing = previous.editing === null ? null :
+    tr.newDoc.lineAt(tr.changes.mapPos(previous.editing, 1)).from;
+  if (editing !== line.from) editing = null;
+  for (const effect of tr.effects) {
+    if (effect.is(loaded)) sources = effect.value;
+    if (effect.is(reveal)) editing = effect.value;
+  }
+  // A paste often leaves the caret at the line end. Reveal only when the
+  // user deliberately enters the hidden text or starts editing an existing link.
+  if (tr.selection && !tr.docChanged && cursor > line.from && cursor < line.to &&
+      standaloneLink(line.text)) editing = line.from;
+  if (tr.docChanged && (tr.isUserEvent('input.type') || tr.isUserEvent('delete'))) {
+    const before = tr.startState.doc.lineAt(tr.startState.selection.main.head);
+    if (standaloneLink(before.text) && tr.changes.mapPos(before.from, -1) === line.from) editing = line.from;
+  }
+  if (tr.isUserEvent('input.paste')) editing = null;
+  if (!tr.docChanged && sources === previous.loaded && editing === previous.editing) return previous;
+  const index = tr.docChanged ? updateNote(previous, tr, previews) : previous;
+  const ranges = [];
+  for (const start of sources.keys()) {
+    if (start !== editing) ranges.push(Decoration.replace({ inclusive: false }).range(start, tr.newDoc.lineAt(start).to));
+  }
+  return { ...index, loaded: sources, editing, concealed: Decoration.set(ranges, true) };
+}
+
+export function createPreviewField(previews: Mounts) {
+  const live = (state: EditorState) => state.field(editorLivePreviewField, false) === true;
+  return StateField.define<NoteState | null>({
+    create: state => live(state) ? initial(state.doc, previews) : null,
+    update(previous, tr) {
+      if (!live(tr.state)) return null;
+      if (!previous) return initial(tr.newDoc, previews);
+      return updateDisclosure(previous, tr, previews);
+    },
+    provide: field => [
+      EditorView.decorations.from(field, value => value?.decorations ?? Decoration.none),
+      Prec.highest(EditorView.decorations.from(field, value => value?.concealed ?? Decoration.none)),
+      EditorView.updateListener.of(update => {
+        if (update.docChanged && readyByView.get(update.view)?.size) syncLoaded(update.view);
+      })
+    ]
+  });
+}
+
+interface ReadingLink {
+  node: ChildNode;
+  url: string;
+  // Only bare text needs a manually built anchor in Reading mode.
+  offset?: number;
+}
+
+// Obsidian can put adjacent URLs in a single paragraph with BR or text newlines.
+// Accept only one link per rendered line. Skip code, inline HTML and prose.
+function readingLinks(block: HTMLElement): ReadingLink[] {
+  const links: ReadingLink[] = [];
+  let candidate: ReadingLink | null = null, blocked = false;
+  const endLine = () => {
+    if (!blocked && candidate) links.push(candidate);
+    candidate = null;
+    blocked = false;
+  };
+  const visit = (node: ChildNode, url: string, offset?: number) => {
+    if (!candidate && parseDriveLink(url)) candidate = { node, url, offset };
+    else blocked = true;
+  };
+  for (const node of Array.from(block.childNodes)) {
+    if (node.nodeType === 3) {
+      let pos = 0;
+      for (const segment of (node.textContent ?? '').split('\n')) {
+        if (pos > 0) endLine();
+        const text = segment.trim();
+        if (text) visit(node, text, pos + segment.indexOf(text));
+        pos += segment.length + 1;
+      }
+    } else if (node.nodeName === 'BR') endLine();
+    else if (node.nodeName === 'A' && !(node as Element).querySelector('img, code')) {
+      const anchor = node as HTMLAnchorElement;
+      const href = anchor.getAttribute('href');
+      visit(node, href && href !== '#' ? href : anchor.getAttribute('data-href') || '');
+    } else if (node.nodeType !== 8) blocked = true;
+  }
+  endLine();
+  return links;
+}
+
+export function processReading(
+  root: HTMLElement, ctx: MarkdownPostProcessorContext, previews: Mounts, readers?: Set<Release>
+): void {
+  const blocks = root.matches('p') ? [root] : Array.from(root.querySelectorAll('p'));
+  for (const block of blocks) {
+    if (block.closest('pre,code,.div-reading-preview,.div-editor-preview') ||
+        block.querySelector(':scope > .div-reading-preview')) continue;
+    // Backwards so splitting a bare text node never invalidates the next offset.
+    for (const { node, url, offset } of readingLinks(block).reverse()) {
+      let anchor = node;
+      if (offset !== undefined) {
+        const link = root.ownerDocument.createElement('a');
+        link.className = 'external-link';
+        link.href = url;
+        link.textContent = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const bare = (node as globalThis.Text).splitText(offset);
+        bare.splitText(url.length);
+        bare.replaceWith(link);
+        anchor = link;
+      }
+      const host = root.ownerDocument.createElement('span');
+      host.className = 'div-reading-preview';
+      anchor.after(host);
+      const release = previews.mount(host, url);
+      const child = new MarkdownRenderChild(host);
+      let active = true;
+      const stop = () => {
+        if (!active) return;
+        active = false;
+        readers?.delete(stop);
+        release();
+        host.remove();
+      };
+      readers?.add(stop);
+      child.register(stop);
+      ctx.addChild(child);
+    }
+  }
+}

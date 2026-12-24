@@ -1,0 +1,9 @@
+{
+  "id": "drive-image-viewer",
+  "name": "Drive Image Viewer",
+  "version": "0.1.4",
+  "minAppVersion": "1.11.4",
+  "description": "Preview private Google Drive images in notes and Bases cards without saving attachments to your vault.",
+  "author": "vizance",
+  "isDesktopOnly": false
+}

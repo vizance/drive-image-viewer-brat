@@ -1,0 +1,17 @@
+.div-editor-preview,
+.div-reading-preview {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.div-editor-preview:empty,
+.div-reading-preview:empty {
+  min-height: 1px;
+}
+/* A wide image must not expand CodeMirror's content column on narrow screens. */
+.div-editor-preview {
+  contain: inline-size;
+}

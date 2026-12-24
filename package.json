@@ -1,0 +1,22 @@
+{
+  "name": "drive-image-viewer",
+  "version": "0.1.4",
+  "private": true,
+  "license": "MIT",
+  "description": "Preview private Google Drive images in notes and Bases cards without saving attachments to your vault.",
+  "main": "main.js",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@codemirror/state": "6.5.0",
+    "@codemirror/view": "6.38.6",
+    "@types/node": "22.15.17",
+    "esbuild": "0.25.5",
+    "jsdom": "26.1.0",
+    "obsidian": "1.13.1",
+    "typescript": "5.8.3",
+    "vitest": "4.1.10"
+  }
+}

@@ -4,7 +4,7 @@
 
 把私人 Google Drive 圖片連結單獨貼在 Obsidian 筆記的一行。即時預覽會顯示照片，點一下就能看到原網址。同一個連結也能當作 Bases 卡片封面。同步筆記時只需要同步連結，Vault 裡不會多出圖片附件。
 
-**0.1.3 測試版** · 適用於 Mac 和 iPhone 上的 Obsidian 1.11.4 以上版本 · [下載最新版](https://github.com/vizance/google-drive-image-viewer/releases/latest)
+**0.1.4 版** · 適用於 Mac 和 iPhone 上的 Obsidian 1.11.4 以上版本 · [下載最新版](https://github.com/vizance/google-drive-image-viewer/releases/latest)
 
 | 即時預覽 | 點一下照片後 |
 | --- | --- |
@@ -93,3 +93,13 @@ https://drive-preview.invalid/demo
 外掛會連到 Google 進行授權、查詢檔案資訊及載入圖片。原生卡片也可能直接請求封面網址。分享或同步筆記時，含有檔案 ID 的連結會一起傳出去。作業系統可能在 Vault 外快取圖片。外掛無法變更 Drive 的分享權限。
 
 授權由 [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage) 儲存在本機。**Disconnect this device** 只會清除目前裝置的連線資料。兩台裝置共用一份授權，要一起撤銷請到 [Google 帳戶連線管理](https://myaccount.google.com/connections)。
+
+## 帳號、網路與授權
+
+Drive Image Viewer 可免費使用。預覽自己的圖片需要 Google 帳號、桌面 OAuth 用戶端和網路連線。在 Mac 上第一次授權時，請選擇存在 Vault 外的 JSON 檔案，讓外掛讀取授權設定。在瀏覽器登入後，外掛會透過 Mac 上臨時啟動的本機伺服器，接收 Google 的授權回應。外掛沒有分析追蹤，也沒有中繼伺服器。
+
+外掛採用 [MIT 授權](LICENSE)。執行時使用 Obsidian 內建的 API 和 CodeMirror，不另行打包第三方程式庫。
+
+## 建置與測試
+
+使用 Node.js 24，依序執行 `npm ci --ignore-scripts`、`npm run build` 和 `npm test`。若要驗證瀏覽器操作，請準備含 Chromium 和 WebKit 的 Playwright，將 `PLAYWRIGHT_PATH` 指向 Playwright 套件目錄，執行 `node scripts/verify-browser.mjs`。如需保留截圖，可設定 `SCREENSHOTS_DIR`。這些測試會載入建置後的外掛，使用模擬的 Obsidian 介面、Google 授權和圖片回應。實際授權和裝置操作需要另外驗證。

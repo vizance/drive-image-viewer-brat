@@ -4,7 +4,7 @@
 
 Paste a private Google Drive image link on its own line in Obsidian. Live Preview shows the photo, and a tap reveals the original URL. You can also use a Drive link as a Bases card cover. Your vault syncs the link without an extra image attachment.
 
-**Test build 0.1.3** · Obsidian 1.11.4 or later · Mac and iPhone · [Latest release](https://github.com/vizance/google-drive-image-viewer/releases/latest)
+**Version 0.1.4** · Obsidian 1.11.4 or later · Mac and iPhone · [Latest release](https://github.com/vizance/google-drive-image-viewer/releases/latest)
 
 | Live Preview | After tapping the image |
 | --- | --- |
@@ -66,7 +66,7 @@ Copy the sharing URL for a single JPG or PNG in Drive. Keep its access set to **
 
 1. In the note's properties, paste a single plain Drive URL into a text field such as `cover`. An existing cover field works too.
 2. Open the `.base` file in its own tab. In the [Cards view](https://obsidian.md/help/bases/views/cards), set **Image property** to that field.
-3. Check the cover and click the card to open the note. You can test with the demo URL first. Table cells and embedded Bases are outside this test build.
+3. Check the cover and click the card to open the note. You can test with the demo URL first. Table cells and embedded Bases are not supported in this version.
 
 <img src="docs/images/cards-phone.png" alt="Illustrated Bases cards on iPhone" width="280">
 
@@ -93,3 +93,13 @@ Connect on your Mac first, then open the plugin settings on both devices.
 The plugin contacts Google for authorization, Drive file information and images. Native cards can also request the cover URL directly. Synced or shared notes contain links with file IDs. System caches may exist outside the vault. The plugin cannot change Drive sharing settings.
 
 Authorization is stored locally via [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). **Disconnect this device** clears the connection on that device only. Both devices share one grant. [Revoke it in your Google Account](https://myaccount.google.com/connections) to withdraw access on both devices.
+
+## Account, network and license
+
+Drive Image Viewer is free. To preview your images, you need your own Google account, a desktop OAuth client, and an internet connection. The first time you authorize the plugin on a Mac, select a JSON file stored outside your vault so the plugin can read its authorization settings. After you sign in through your browser, a temporary local server on your Mac receives the response from Google. The plugin uses no analytics or relay server.
+
+The plugin is released under the [MIT license](LICENSE). At runtime, it uses Obsidian’s built-in API and CodeMirror without bundling additional third-party libraries.
+
+## Build and test
+
+Run `npm ci --ignore-scripts`, `npm run build`, and `npm test` with Node 24. For browser acceptance, supply a Playwright installation with Chromium and WebKit via `PLAYWRIGHT_PATH`, optionally set `SCREENSHOTS_DIR`, then run `node scripts/verify-browser.mjs`. The fixtures use the built plugin and CodeMirror with simulated Obsidian UI, OAuth and media responses. A Google consent screen and both physical devices require separate manual acceptance.
