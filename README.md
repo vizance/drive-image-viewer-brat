@@ -1,0 +1,26 @@
+# Drive Image Viewer
+
+A test build for Obsidian 1.11.4+ on Mac and iPhone. Preview private Google Drive image links in notes and native Bases card covers without saving image attachments to the vault. This repository distributes the plugin and installation instructions through [GitHub Releases](https://github.com/vizance/drive-image-viewer-brat/releases/latest).
+
+## Install with BRAT
+
+Install and enable [BRAT](https://obsidian.md/plugins?id=obsidian42-brat). Choose **Add beta plugin**, enter `vizance/drive-image-viewer-brat`, leave the GitHub token empty and select **Latest version → Add plugin**. Enable **Drive Image Viewer**. You can leave both community plugin sync lists disabled on iPhone.
+
+Paste `https://drive-preview.invalid/demo` on its own line in Live Preview for an offline demo. Click the photo to edit its URL. Use the magnifier to enlarge the loaded preview. For native Bases cards, paste a single sharing URL in your image property.
+
+## 在 iPhone 安裝
+
+1. 在「設定 → 社群外掛程式 → 瀏覽」搜尋 **BRAT**，安裝並啟用。
+2. 到「設定 → BRAT → Add beta plugin」，貼上 `vizance/drive-image-viewer-brat`。GitHub Token 留白。選 **Latest version**，再按 **Add plugin**。
+3. 啟用 **Drive Image Viewer**。在即時預覽單獨一行貼上 `https://drive-preview.invalid/demo` 即可測試。照片載入後，點照片可編輯網址，點放大鏡可看大圖。原生 Bases 卡片的圖片欄位可直接貼上單一共用網址。
+
+## Google Drive access / 連接 Google Drive
+
+To view restricted images, use a Google account with permission to open them. Create your own [Desktop OAuth client](https://developers.google.com/workspace/guides/create-credentials#desktop) and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com). On Mac, select the downloaded JSON in plugin settings and sign in through the system browser. Keep the file outside the vault.
+
+在 Mac 的外掛設定按「選擇 JSON 並登入」，選取自己建立的 Google 電腦版 OAuth 用戶端檔案。在瀏覽器完成授權。已連線時可直接按「配對 iPhone → 複製加密資料」。到 iPhone 的外掛設定貼上加密資料，另外手動輸入 Mac 顯示的配對代碼，在 10 分鐘內按「完成配對」。請勿一起儲存或分享兩項資料。
+
+## Privacy / 隱私
+
+- Google’s `drive.readonly` scope allows reading and downloading **all accessible Drive files**, including non-images. Only authorize trusted devices and vaults. The plugin reads the chosen OAuth JSON, contacts Google for authentication, Drive metadata and image retrieval, and uses local Obsidian SecretStorage for credentials. Both devices share a grant. Local disconnect affects only that device. [Revoke access at Google](https://myaccount.google.com/connections) to withdraw the shared authorization.
+- Google 授權涵蓋帳號能存取的全部 Drive 檔案。外掛會讀取你選擇的 JSON，向 Google 取得授權、檔案資訊及圖片，透過 Obsidian 的 SecretStorage 在本機保存授權。原網址會跟著筆記同步。原生卡片也可能直接請求封面網址。請只在信任的裝置與筆記庫使用。外掛設定可中斷單一裝置的連線，撤銷共用授權請到 [Google 帳戶](https://myaccount.google.com/connections)。
