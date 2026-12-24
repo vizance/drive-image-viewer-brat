@@ -4,15 +4,28 @@
 
 <a name="install"></a>
 
-## 在 Mac 和 iPhone 安裝
+## 在 Mac 和 iPhone 上安裝
 
-請使用 Obsidian 1.11.4 以上版本。先在 Mac 安裝，想在 iPhone 看照片的話，再到手機重複以下步驟。
+請使用 Obsidian 1.11.4 以上版本。先在 Mac 安裝，想在 iPhone 看照片的話，再到手機重複第 1 步。
+
+1. 開啟 [Obsidian 社群外掛頁面](https://community.obsidian.md/plugins/drive-image-viewer)，選擇 **Add to Obsidian → Install → Enable**。
+
+   你也可以在 Obsidian 的 **Settings → Community plugins → Browse** 搜尋 **google-drive-image-viewer**，再選擇 **Install → Enable**。
+
+2. 先在 [Mac 上連接 Google Drive](#mac)，接著就可以[配對 iPhone](#iphone)。
+
+已透過 BRAT 安裝的人，直接在 BRAT 更新即可。原本的連線會保留。
+
+<details>
+<summary>如果在商店裡還搜不到，可以用 BRAT 安裝</summary>
 
 1. 在 Obsidian 開啟 **Settings → Community plugins → Browse**，搜尋 [BRAT](https://obsidian.md/plugins?id=obsidian42-brat)，依序選擇 **Install → Enable**。
 2. 開啟 **Settings → BRAT → Add beta plugin**，輸入 `vizance/google-drive-image-viewer`。
 3. GitHub Token 留白，選擇 **Latest version → Add plugin**，再確認 **google-drive-image-viewer** 已啟用。
 
 手機已啟用 BRAT 的話，也可以用 iPhone 掃描 Mac 上的[安裝 QR Code](images/brat-install.png)。
+
+</details>
 
 <a name="mac"></a>
 

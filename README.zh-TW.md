@@ -4,7 +4,7 @@
 
 把 Google Drive™ 的照片連結貼進 Obsidian，就能直接在筆記裡看照片。照片可以維持「受限制」，筆記庫只存連結，不會多出一份圖片附件。
 
-第一次使用，先在 Mac [安裝外掛](docs/setup.zh-TW.md#install)並[連接 Google Drive](docs/setup.zh-TW.md#mac)。也想在手機看照片？[配對 iPhone](docs/setup.zh-TW.md#iphone)。
+[從 Obsidian 商店安裝](https://community.obsidian.md/plugins/drive-image-viewer) · [在 Mac 連接 Google Drive](docs/setup.zh-TW.md#mac) · [配對 iPhone](docs/setup.zh-TW.md#iphone)
 
 ## 在筆記裡顯示照片
 

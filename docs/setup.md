@@ -6,13 +6,26 @@
 
 ## Install on Mac and iPhone
 
-Use Obsidian 1.11.4 or later. Start on your Mac. If you also want to view photos on your iPhone, repeat these steps there.
+Use Obsidian 1.11.4 or later. Start on your Mac. Repeat step 1 on your iPhone if you want to view photos there.
+
+1. Open the [official plugin page](https://community.obsidian.md/plugins/drive-image-viewer) and select **Add to Obsidian → Install → Enable**.
+
+   You can also open **Settings → Community plugins → Browse**, search for **google-drive-image-viewer**, then select **Install → Enable**.
+
+2. [Connect Google Drive on your Mac](#mac). You can then [pair your iPhone](#iphone).
+
+Already using BRAT? Update to the latest version in BRAT. You can keep your current connection.
+
+<details>
+<summary>Install with BRAT if the plugin doesn’t appear in search</summary>
 
 1. In Obsidian, open **Settings → Community plugins → Browse**. Search for [BRAT](https://obsidian.md/plugins?id=obsidian42-brat), then select **Install → Enable**.
 2. Open **Settings → BRAT → Add beta plugin** and enter `vizance/google-drive-image-viewer`.
 3. Leave GitHub Token blank. Select **Latest version → Add plugin**, then make sure **google-drive-image-viewer** is enabled.
 
 If BRAT is already enabled on your iPhone, you can also open the [installation QR code](images/brat-install.png) on your Mac and scan it with your phone.
+
+</details>
 
 <a name="mac"></a>
 

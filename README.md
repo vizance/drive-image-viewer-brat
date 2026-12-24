@@ -4,7 +4,7 @@
 
 Paste a Google Drive™ photo link into an Obsidian note to see the photo inline. The photo can stay **Restricted** in Drive. Your vault stores only the link, so there’s no extra attachment to sync.
 
-First time? [Install the plugin](docs/setup.md#install) and [connect Google Drive on your Mac](docs/setup.md#mac). You can also [pair your iPhone](docs/setup.md#iphone).
+[Add to Obsidian](https://community.obsidian.md/plugins/drive-image-viewer) · [Connect Google Drive on Mac](docs/setup.md#mac) · [Pair your iPhone](docs/setup.md#iphone)
 
 ## Show a photo in a note
 
