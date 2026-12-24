@@ -1,4 +1,4 @@
-import { Platform, PluginSettingTab, requestUrl, type Plugin } from 'obsidian';
+import { Platform, PluginSettingTab, requestUrl, Setting, type Plugin } from 'obsidian';
 import { AuthError, desktopClient, exchange, TOKEN_URL, type Exchange } from './auth-core';
 import { signIn } from './auth-loopback';
 import { LocalSession } from './auth-state';
@@ -108,13 +108,13 @@ class DriveSettings extends PluginSettingTab {
     this.status = panel.createDiv({ cls: 'div-auth-status', attr: { role: 'status', 'aria-live': 'polite' } });
     if (this.state.connected()) this.connectedPanel(connect);
     else {
-      connect.createEl('h3', { text: Platform.isDesktopApp ? 'Connect Google Drive' : 'Pair with your Mac' });
+      new Setting(connect).setName(Platform.isDesktopApp ? 'Connect Google Drive' : 'Pair with your Mac').setHeading();
       connect.createEl('p', { text: 'Read-only access lets this plugin view and download all files in your Google Drive. Use it only on your own devices and in vaults you trust.' });
       if (Platform.isDesktopApp) this.desktopPanel(connect);
       else this.mobilePanel(connect);
     }
     const example = panel.createDiv({ cls: 'div-auth-group' });
-    example.createEl('h3', { text: 'Try the demo' });
+    new Setting(example).setName('Try the demo').setHeading();
     example.createEl('p', { text: 'Paste the link on its own line in Live Preview or Reading view. No sign-in required.' });
     example.createEl('code', { text: demo });
     const result = example.createDiv({ attr: { role: 'status' } });
@@ -139,15 +139,15 @@ class DriveSettings extends PluginSettingTab {
     input.onchange = () => {
       const file = input.files?.[0];
       input.value = '';
-      if (!file) return;
+      if (!file || !Platform.isDesktopApp) return;
       void this.run(start, 'Finish signing in to Google in your browser, then return here.', async signal => {
         if (file.size > 32768) throw new AuthError('This file is too large. Choose the Desktop app JSON file from Google Cloud.');
         const credentials = desktopClient(await file.text());
         if (signal.aborted) return;
-        const flow = await signIn(credentials, signal, url => {
+        const flow = await signIn(credentials, signal, async url => {
           // Do not send OAuth to Obsidian's optional in-app web viewer.
-          const { shell } = require('electron') as { shell: { openExternal(link: string): Promise<void> } };
-          return shell.openExternal(url);
+          const { shell } = await import('electron');
+          if (!signal.aborted) await shell.openExternal(url);
         });
         if (signal.aborted) return;
         const verified = await exchange(post, credentials, flow);
@@ -180,7 +180,7 @@ class DriveSettings extends PluginSettingTab {
   }
 
   private connectedPanel(group: HTMLElement) {
-    group.createEl('h3', { text: 'Connected to Google Drive' });
+    new Setting(group).setName('Connected to Google Drive').setHeading();
     group.createEl('p', { text: 'Paste a Google Drive image link on its own line. The image stays out of your vault.' });
     if (Platform.isDesktopApp) {
       const pair = button(group, 'Pair iPhone', () => {

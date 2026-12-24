@@ -13,7 +13,12 @@ const THUMBNAIL_ONLY = new Set(["image/heic", "image/heif", "image/tiff", "image
 
 export function parseDriveLink(link: string): DriveReference | null {
   if (link === "https://drive-preview.invalid/demo") return { demo: true };
-  if (link.length > 4096 || /[\s\\\u0000-\u001f\u007f]/.test(link)) return null;
+  if (link.length > 4096 || /[\s\\]/.test(link)) return null;
+  // Reject ASCII controls before URL parsing can normalize them.
+  for (let i = 0; i < link.length; i++) {
+    const code = link.charCodeAt(i);
+    if (code < 32 || code === 127) return null;
+  }
   const path = /^https:\/\/drive\.google\.com\/(?:file\/(?:u\/\d{1,3}\/)?d\/([a-zA-Z0-9_-]+)\/view|open)\/?(?:[?#].*)?$/.exec(link);
   if (!path) return null;
   const params = new URL(link).searchParams;

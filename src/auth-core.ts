@@ -136,11 +136,11 @@ export async function unseal(packet: string, code: string, now = Date.now()): Pr
     const fields = packet.trim().split('.');
     const hex = code.replace(/[\s-]/g, '');
     if (!/^[a-fA-F0-9]{32}$/.test(hex) || fields.length !== 3 || fields[0] !== 'DIV1') throw new AuthError(badPair);
-    const iv = decode(fields[1]!);
+    const iv = decode(fields[1]);
     if (iv.length !== 12) throw new AuthError(badPair);
     const raw = Uint8Array.from(hex.match(/../g)!, x => parseInt(x, 16));
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, decode(fields[2]!));
+    const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, decode(fields[2]));
     const data: unknown = JSON.parse(new TextDecoder().decode(clear));
     if (!record(data) || data.v !== 1 || typeof data.issued !== 'number' || !Number.isSafeInteger(data.issued)) {
       throw new AuthError(badPair);

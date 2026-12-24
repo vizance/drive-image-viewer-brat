@@ -42,6 +42,12 @@ describe('Drive image lines', () => {
     expect(standaloneLink('  [活動收據](' + second + ')  ')).toBe(second);
     expect(standaloneLink('<' + demo + '>')).toBe(demo);
   });
+  it('rejects every ASCII control character in link labels and nested brackets', () => {
+    for (let i = 0; i < 32; i++) {
+      expect(standaloneLink('[x' + String.fromCharCode(i) + '](' + first + ')')).toBeNull();
+    }
+    expect(standaloneLink('[[nested]](' + first + ')')).toBeNull();
+  });
   it.each([
     '    ' + first, '\t' + first, '`' + first + '`', '說明 ' + first, first + ' 文字', '',
     '![](' + first + ')', '[](' + first + ')!','https://drive.google.com.evil.invalid/file/d/long_fake_example/view',
@@ -54,6 +60,59 @@ describe('Drive image lines', () => {
     const { state, count, previews } = documentState(source);
     expect(count(state)).toBe(1);
     expect(previews.mount).not.toHaveBeenCalled();
+  });
+  it.each([['%%', '%%'], ['<!--', '-->']])('never mounts links in %s comments', (open, close) => {
+    const source = [open, first, close, 'before ' + open, '[' + first + '](' + first + ')',
+      '<' + first + '>', close + ' after', second].join('\n');
+    const { state, previews } = documentState(source);
+    const view = new EditorView({ state, parent: document.body });
+    try {
+      expect(previews.mount.mock.calls.map(([, url]) => url)).toEqual([second]);
+      expect(view.state.doc.toString()).toBe(source);
+    } finally { view.destroy(); }
+  });
+  it.each([['%%', '%%'], ['<!--', '-->']])('rechecks links when editing %s boundaries', (open, close) => {
+    const { state, count } = documentState(['prefix ', first, ' suffix', second].join('\n'));
+    const edit = (s: EditorState, n: number, insert: string) => {
+      const { from, to } = s.doc.line(n);
+      return s.update({changes: { from, to, insert }}).state;
+    };
+    expect(count(state)).toBe(2);
+    const hidden = edit(state, 1, 'prefix ' + open);
+    expect(count(hidden)).toBe(0);
+    const partial = edit(hidden, 3, close + ' suffix');
+    expect(count(partial)).toBe(1);
+    expect(count(edit(partial, 2, demo))).toBe(1);
+    const unclosed = edit(partial, 3, ' suffix');
+    expect(count(unclosed)).toBe(0);
+    const visible = edit(unclosed, 1, 'prefix ');
+    expect(count(visible)).toBe(2);
+    expect(visible.doc.toString()).toBe(state.doc.toString());
+  });
+  it.each(['%%', '<!--'])('ignores literal %s markers in code, escapes and front matter', marker => {
+    const { state, count } = documentState(['---', 'caption: ' + marker, '---',
+      '~~~', marker, '~~~', '```js', marker, '```',
+      'literal `' + marker + '`', 'literal ``x`' + marker + '``', '\\' + marker, first].join('\n'));
+    expect(count(state)).toBe(1);
+    const escaped = state.doc.line(state.doc.lines - 1);
+    const changed = state.update({changes: { from: escaped.from, to: escaped.from + 1 }}).state;
+    expect(count(changed)).toBe(0);
+  });
+  it('ends the affected range once the old and new comment states agree', () => {
+    const { state, count, field } = documentState(['begin', first, '-->', second].join('\n'));
+    const suffix = state.field(field)!.decorations.iter(state.doc.line(4).from).value;
+    const changed = state.update({changes:{from:0, insert:'<!--'}}).state;
+    expect(count(changed)).toBe(1);
+    expect(changed.field(field)!.decorations.iter().value).toBe(suffix);
+  });
+  it('resumes parsing after a close on the same line and ignores unmatched backticks', () => {
+    const source = ['%% inline %% <!-- inline -->', first, 'x ` %%', second,
+      '%% then <!--', second, '--> done', first].join('\n');
+    const { state, previews } = documentState(source);
+    const view = new EditorView({ state, parent: document.body });
+    try {
+      expect(previews.mount.mock.calls.map(([, url]) => url)).toEqual([first, first]);
+    } finally { view.destroy(); }
   });
   it('updates edited lines and moves other previews without altering the source', () => {
     const source = [first,'abc',first,'~~~',first,'~~~',demo].join('\n');

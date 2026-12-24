@@ -2,9 +2,9 @@
 
 ## 0.1.4
 
-Version 0.1.4 includes the source code, build instructions, an MIT license and a root-level manifest for Obsidian Community review. Display behavior, authorization logic, and the plugin ID remain unchanged, so existing users can keep their settings.
+Version 0.1.4 includes the source code, build instructions, an MIT license and a root-level manifest for Obsidian Community review. Live Preview skips links inside multiline comments. Settings use native headings, and desktop sign-in components load only when needed. The plugin ID and requested Google access are unchanged.
 
-0.1.4 公開了原始碼和建置方式，並補上 MIT 授權與根目錄的 manifest.json，方便 Obsidian 社群目錄審查。顯示方式、授權邏輯和外掛 ID 都沒有改動，已安裝的使用者可以沿用原有設定。
+0.1.4 公開了原始碼和建置方式，並補上 MIT 授權與根目錄的 manifest.json，方便 Obsidian 社群目錄審查。即時預覽會略過多行註解裡的連結。設定頁改用原生標題，桌面登入元件也只在需要時載入。外掛 ID 和 Google 授權範圍維持不變。
 
 ## 0.1.3
 

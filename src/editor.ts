@@ -9,9 +9,10 @@ const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const propertySeparator = /^---[ \t]*$/;
 
 export function standaloneLink(line: string): string | null {
-  if (line.length > 4096 || /^ {4}/.test(line) || /[\x00-\x1f]/.test(line)) return null;
+  if (line.length > 4096 || /^ {4}/.test(line)) return null;
+  for (let i = 0; i < line.length; i++) if (line.charCodeAt(i) < 32) return null;
   const s = line.trim();
-  const link = /^\[[^\[\]]*\]\((https:\/\/[^\s<>\\()]+)\)$/.exec(s)?.[1]
+  const link = /^\[[^[\]]*\]\((https:\/\/[^\s<>\\()]+)\)$/.exec(s)?.[1]
     ?? /^<(https:\/\/[^\s<>\\]+)>$/.exec(s)?.[1]
     ?? s;
   return link.startsWith('https://') && parseDriveLink(link) ? link : null;
@@ -101,46 +102,73 @@ class ImageWidget extends WidgetType {
 
 interface LinkIndex {
   decorations: DecorationSet;
-  protectedLines: Set<number>;
+  // Only lines that leave a block open need an entry. An empty marker means regular Markdown.
+  after: Map<number, string>;
 }
 
 function widget(url: string, pos: number, previews: Mounts) {
   return Decoration.widget({ widget: new ImageWidget(url, previews), block: true, side: 1 }).range(pos);
 }
 
+function commentAfter(line: string, marker: string): string {
+  if (!line.includes('%%') && !line.includes('<!--') && !line.includes('-->')) return marker;
+  // A backtick run opens an inline span only if an equal run follows. Index the
+  // last of each length once so unmatched runs never cause repeated searches.
+  const last = new Map<number, number>();
+  for (const run of line.matchAll(/`+/g)) last.set(run[0].length, run.index);
+  let code = 0;
+  for (let i = 0; i < line.length;) {
+    if (!code && line[i] === '\\') { i += 2; continue; }
+    if (line[i] === '`') {
+      const start = i;
+      while (line[i] === '`') i++;
+      const length = i - start;
+      if (code === length) code = 0;
+      else if (!code && (last.get(length) ?? -1) > start) code = length;
+      continue;
+    }
+    if (!code && marker && line.startsWith(marker, i)) {
+      i += marker.length;
+      marker = '';
+    } else if (!code && !marker && line.startsWith('%%', i)) {
+      marker = '%%';
+      i += 2;
+    } else if (!code && !marker && line.startsWith('<!--', i)) {
+      marker = '-->';
+      i += 4;
+    } else i++;
+  }
+  return marker;
+}
+
+function blockAfter(line: string, number: number, marker: string): string {
+  if (marker === '---') return propertySeparator.test(line) ? '' : marker;
+  if (number === 1 && propertySeparator.test(line)) return '---';
+  if (marker === '%%' || marker === '-->') return commentAfter(line, marker);
+  const match = fence.exec(line);
+  if (marker) {
+    return match && match[1][0] === marker[0] && match[1].length >= marker.length && !match[2].trim()
+      ? '' : marker;
+  }
+  if (match && (match[1][0] !== '`' || !match[2].includes('`'))) return match[1];
+  return commentAfter(line, '');
+}
+
 // Only the currently open document is inspected. No vault lookup or disk reads.
 function scan(doc: Text, previews: Mounts): LinkIndex {
   const ranges = [];
-  const protectedLines = new Set<number>();
-  let marker = '', inProperties = false, end = -1, number = 0;
+  const after = new Map<number, string>();
+  let marker = '', end = -1, number = 0;
   for (const line of doc.iterLines()) {
     number++;
     end += 1 + line.length;
-    if (number === 1 && propertySeparator.test(line)) {
-      inProperties = true;
-      protectedLines.add(number);
-      continue;
-    }
-    if (inProperties) {
-      if (propertySeparator.test(line)) inProperties = false;
-      protectedLines.add(number);
-      continue;
-    }
-    const match = fence.exec(line);
-    if (marker) {
-      if (match && match[1][0] === marker[0] && match[1].length >= marker.length && !match[2].trim()) marker = '';
-      protectedLines.add(number);
-      continue;
-    }
-    if (match && (match[1][0] !== '`' || !match[2].includes('`'))) {
-      marker = match[1];
-      protectedLines.add(number);
-      continue;
-    }
-    const url = standaloneLink(line);
+    const before = marker;
+    marker = blockAfter(line, number, before);
+    if (marker) after.set(number, marker);
+    const url = !before && !marker && standaloneLink(line);
     if (url) ranges.push(widget(url, end, previews));
   }
-  return { decorations: Decoration.set(ranges), protectedLines };
+  return { decorations: Decoration.set(ranges), after };
 }
 
 // For ordinary typing, remap positions and inspect just the edited line.
@@ -154,17 +182,30 @@ function updateNote(previous: LinkIndex, tr: Transaction, previews: Mounts): Lin
   });
   const current = doc.lineAt(start);
   if (oldDoc.lines !== doc.lines || end > current.to) return scan(doc, previews);
-  const old = oldDoc.line(current.number);
-  if (fence.test(current.text) || fence.test(old.text) ||
-    propertySeparator.test(current.text) || propertySeparator.test(old.text)) return scan(doc, previews);
-
-  const url = !previous.protectedLines.has(current.number) && standaloneLink(current.text);
+  // Most edits finish after one line. A boundary edit propagates only until
+  // the outgoing block marker agrees with the old state again.
+  let after = previous.after;
+  let number = current.number, marker = after.get(number - 1) ?? '';
+  const add = [];
+  end = current.from - 1;
+  for (const line of doc.iterLines(number)) {
+    end += 1 + line.length;
+    const before = marker;
+    marker = blockAfter(line, number, before);
+    const url = !before && !marker && standaloneLink(line);
+    if (url) add.push(widget(url, end, previews));
+    if (marker === (previous.after.get(number) ?? '')) break;
+    if (after === previous.after) after = new Map(previous.after);
+    if (marker) after.set(number, marker);
+    else after.delete(number);
+    number++;
+  }
   return {
-    protectedLines: previous.protectedLines,
+    after,
     decorations: previous.decorations.map(tr.changes).update({
-      filterFrom: current.from, filterTo: current.to,
-      filter: pos => pos < current.from || pos > current.to,
-      add: url ? [widget(url, current.to, previews)] : []
+      filterFrom: current.from, filterTo: end,
+      filter: pos => pos < current.from || pos > end,
+      add
     })
   };
 }

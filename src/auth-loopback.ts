@@ -7,7 +7,8 @@ const stopped = 'Sign-in canceled.';
 export async function signIn(client: Client, signal: AbortSignal, open: (url: string) => void | Promise<void>) {
   const proof = await newProof();
   if (signal.aborted) throw new AuthError(stopped);
-  const http = require('http') as typeof import('http');
+  const http = await import('http');
+  if (signal.aborted) throw new AuthError(stopped);
   return new Promise<{ code: string; redirect: string; verifier: string }>((resolve, reject) => {
     let redirect = '';
     let done = false;

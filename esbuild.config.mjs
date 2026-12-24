@@ -15,6 +15,8 @@ const bundle = await build({
   format: 'cjs',
   target: ['es2020', 'safari15'],
   platform: 'browser',
+  // Defer desktop-only modules through the host's CommonJS loader.
+  supported: { 'dynamic-import': false },
   external: ['obsidian', '@codemirror/*', 'http', 'electron'],
   write: false,
   minify: true,
