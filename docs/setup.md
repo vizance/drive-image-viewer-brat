@@ -1,4 +1,4 @@
-# Set up Drive Image Viewer
+# Set up google-drive-image-viewer
 
 [繁體中文](setup.zh-TW.md) · [Back to README](../README.md)
 
@@ -10,7 +10,7 @@ Use Obsidian 1.11.4 or later. Start on your Mac. If you also want to view photos
 
 1. In Obsidian, open **Settings → Community plugins → Browse**. Search for [BRAT](https://obsidian.md/plugins?id=obsidian42-brat), then select **Install → Enable**.
 2. Open **Settings → BRAT → Add beta plugin** and enter `vizance/google-drive-image-viewer`.
-3. Leave GitHub Token blank. Select **Latest version → Add plugin**, then make sure **Drive Image Viewer** is enabled.
+3. Leave GitHub Token blank. Select **Latest version → Add plugin**, then make sure **google-drive-image-viewer** is enabled.
 
 If BRAT is already enabled on your iPhone, you can also open the [installation QR code](images/brat-install.png) on your Mac and scan it with your phone.
 
@@ -23,7 +23,7 @@ Before you sign in for the first time, create a Google configuration file for yo
 1. Open [Google’s Personal mode setup](https://console.cloud.google.com/auth/overview/personal) with the account you use to view your photos. Select or create a project.
 2. Create a **Desktop app** client and select **Download JSON**. Keep the JSON file outside your vault and do not share it.
 3. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in the same Google Cloud project.
-4. In Obsidian on your Mac, open [**Settings → Drive Image Viewer**](images/setup-mac.png). Select **Choose JSON and sign in**, then choose the JSON file. Keep the settings page open.
+4. In Obsidian on your Mac, open [**Settings → google-drive-image-viewer**](images/setup-mac.png). Select **Choose JSON and sign in**, then choose the JSON file. Keep the settings page open.
 5. Complete authorization in your browser with the same Google account. Return to Obsidian and check for **Connected to Google Drive**.
 
 You can now [paste a photo link into a note](../README.md#show-a-photo-in-a-note). If you only use a Mac, you’re done.
@@ -39,7 +39,7 @@ Follow [Google’s desktop OAuth instructions](https://developers.google.com/wor
 
 ## Pair your iPhone
 
-[Connect Google Drive on your Mac](#mac) first, then open **Settings → Drive Image Viewer** on both devices. Once paired, your iPhone can load photos even when your Mac is off.
+[Connect Google Drive on your Mac](#mac) first, then open **Settings → google-drive-image-viewer** on both devices. Once paired, your iPhone can load photos even when your Mac is off.
 
 1. On the Mac, select **Pair iPhone → Copy encrypted data**.
 2. Use Universal Clipboard to paste the data into **Encrypted data** on the [plugin’s pairing screen on your iPhone](images/setup-phone.png).

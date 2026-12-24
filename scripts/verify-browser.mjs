@@ -5,6 +5,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { build } from 'esbuild';
 const require=createRequire(import.meta.url),pw=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const fixture=(await build({entryPoints:['scripts/host-fixture.js'],bundle:true,format:'iife',write:false})).outputFiles[0].text;
+const {name:pluginName}=JSON.parse(await readFile('manifest.json','utf8'));
 const bundle=await readFile('main.js','utf8'),styles=await readFile('styles.css','utf8');
 assert(!/\p{Script=Han}/u.test(bundle+styles), 'English release still includes Chinese UI text');
 const offline='https://drive-preview.invalid/demo',synthetic='https://drive.google.com/file/d/ExampleDriveId0000001/view?usp=sharing';
@@ -17,7 +18,7 @@ async function shell(browser,width,phone,login=false){
  p.setDefaultTimeout(5000);
  await p.route('**/*',route=>{
    const url=route.request().url();
-   if(url==='https://fixture.invalid/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><main><h2>Drive Image Viewer</h2><div id="settings"></div><div id="editor"></div><div id="reading"></div></main></html>'});
+   if(url==='https://fixture.invalid/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><main><h2></h2><div id="settings"></div><div id="editor"></div><div id="reading"></div></main></html>'});
    if(url.startsWith('blob:https://fixture.invalid/'))return route.continue();
    // Native cards attempt the URL as a CSS background before the overlay mounts.
    // Respond offline even to that normal host request.
@@ -26,6 +27,7 @@ async function shell(browser,width,phone,login=false){
    errors.push('Unexpected external resource');return route.abort();
  });
  await p.goto('https://fixture.invalid/');
+ await p.evaluate(name=>{document.querySelector('h2').textContent=name},pluginName);
  await p.evaluate(phone=>{window.phone=phone;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.lastCopy=t}}})},phone);
  await p.addStyleTag({content:chrome+'\n'+styles});
  for(const content of [fixture,bundle])await p.addScriptTag({content});

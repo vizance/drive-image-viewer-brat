@@ -1,8 +1,8 @@
-# Drive Image Viewer
+# google-drive-image-viewer
 
 [繁體中文](README.zh-TW.md)
 
-Paste a Google Drive photo link into an Obsidian note to see the photo inline. The photo can stay **Restricted** in Drive. Your vault stores only the link, so there’s no extra attachment to sync.
+Paste a Google Drive™ photo link into an Obsidian note to see the photo inline. The photo can stay **Restricted** in Drive. Your vault stores only the link, so there’s no extra attachment to sync.
 
 First time? [Install the plugin](docs/setup.md#install) and [connect Google Drive on your Mac](docs/setup.md#mac). You can also [pair your iPhone](docs/setup.md#iphone).
 
@@ -19,8 +19,10 @@ Click or tap the photo to view or edit its URL. To see a larger preview, select 
 
 ## Access and privacy
 
-Drive Image Viewer is free. Viewing private photos requires a Google account and an internet connection. At first sign-in, the plugin reads the Google configuration file (JSON) you select outside your vault to authenticate with Google. It fetches file information and photos directly from Google.
+The plugin is free. Viewing private photos requires a Google account and an internet connection. At first sign-in, the plugin reads the Google configuration file (JSON) you select outside your vault to authenticate with Google. It fetches file information and photos directly from Google.
 
-Google’s [read-only permission](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) allows the plugin to view and download **all Drive files your account can access**, including files other than photos. It cannot edit files or change sharing permissions.
+Google’s [read-only permission](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) allows the plugin to view and download **all Drive files your account can access**, including files other than photos. It cannot edit files or change sharing permissions. Enable it only in vaults you trust.
 
-[MIT license](LICENSE)
+[MIT license](LICENSE) · Uses the Obsidian API and CodeMirror included with Obsidian.
+
+Google Drive is a trademark of Google LLC. This is an independent community plugin.

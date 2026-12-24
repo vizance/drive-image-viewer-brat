@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0
+
+Paste a Google Drive photo link on its own line in Live Preview to see the photo in your note. You can keep the photo **Restricted** in Drive. Only the link syncs with your vault.
+
+[Set up the plugin on Mac and iPhone](https://github.com/vizance/google-drive-image-viewer/blob/main/docs/setup.md). If you’re updating from 0.1.4, your existing connection carries over.
+
+---
+
+在 Obsidian 的「即時預覽」中，把 Google Drive 的照片連結單獨貼在一行，就能在筆記裡看到照片。照片可以維持「受限制」，同步筆記時只需要同步連結。
+
+第一次使用請看 [Mac 與 iPhone 設定教學](https://github.com/vizance/google-drive-image-viewer/blob/main/docs/setup.zh-TW.md)。從 0.1.4 更新會保留原有的連線，不用重新設定。
+
 ## 0.1.4
 
 Version 0.1.4 includes the source code, build instructions, an MIT license and a root-level manifest for Obsidian Community review. Live Preview skips links inside multiline comments. Settings use native headings, and desktop sign-in components load only when needed. The plugin ID and requested Google access are unchanged.
