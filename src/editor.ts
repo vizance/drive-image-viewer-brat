@@ -1,9 +1,10 @@
-import { Prec, StateEffect, StateField, type EditorState, type Text, type Transaction } from '@codemirror/state';
+import { Prec, StateEffect, StateField, type EditorState, type Text as NoteText, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
 import { editorLivePreviewField, MarkdownRenderChild, type MarkdownPostProcessorContext } from 'obsidian';
-import { parseDriveLink, type PreviewManager } from './preview';
+import { offscreen, parseDriveLink, type PreviewManager } from './preview';
 
 type Mounts = Pick<PreviewManager, 'mount'>;
+type EditorMounts = Pick<PreviewManager, 'mount' | 'estimatedHeight'>;
 type Release = () => void;
 const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const propertySeparator = /^---[ \t]*$/;
@@ -55,14 +56,15 @@ function syncLoaded(view: EditorView) {
 // CodeMirror can reuse a DOM node for an equivalent widget instance.
 const releases = new WeakMap<HTMLElement, Release>();
 class ImageWidget extends WidgetType {
-  constructor(readonly url: string, readonly previews: Mounts) { super(); }
+  // Width of the box in this pane, once it has been laid out.
+  private width = 0;
+  constructor(readonly url: string, readonly previews: EditorMounts) { super(); }
   eq(other: WidgetType): boolean {
     return other instanceof ImageWidget && this.url === other.url && this.previews === other.previews;
   }
-  get estimatedHeight(): number { return 212; }
+  get estimatedHeight(): number { return this.previews.estimatedHeight(this.url, this.width); }
   toDOM(view: EditorView): HTMLElement {
-    const box = view.dom.ownerDocument.createElement('div');
-    box.className = 'div-editor-preview';
+    const box = offscreen(view.dom).createDiv({ cls: 'div-editor-preview' });
     let active = true;
     const ready = readyByView.get(view) ?? new Map<HTMLElement, string>();
     readyByView.set(view, ready);
@@ -84,7 +86,11 @@ class ImageWidget extends WidgetType {
       }
     });
     const Observer = box.ownerDocument.defaultView?.ResizeObserver;
-    const observer = Observer && new Observer(() => { if (box.isConnected) view.requestMeasure(); });
+    const observer = Observer && new Observer(entries => {
+      if (!box.isConnected) return;
+      this.width = entries[entries.length - 1]?.contentRect.width ?? this.width;
+      view.requestMeasure();
+    });
     observer?.observe(box);
     releases.set(box, () => {
       active = false;
@@ -106,7 +112,7 @@ interface LinkIndex {
   after: Map<number, string>;
 }
 
-function widget(url: string, pos: number, previews: Mounts) {
+function widget(url: string, pos: number, previews: EditorMounts) {
   return Decoration.widget({ widget: new ImageWidget(url, previews), block: true, side: 1 }).range(pos);
 }
 
@@ -155,7 +161,7 @@ function blockAfter(line: string, number: number, marker: string): string {
 }
 
 // Only the currently open document is inspected. No vault lookup or disk reads.
-function scan(doc: Text, previews: Mounts): LinkIndex {
+function scan(doc: NoteText, previews: EditorMounts): LinkIndex {
   const ranges = [];
   const after = new Map<number, string>();
   let marker = '', end = -1, number = 0;
@@ -173,7 +179,7 @@ function scan(doc: Text, previews: Mounts): LinkIndex {
 
 // For ordinary typing, remap positions and inspect just the edited line.
 // Structural edits can change the interpretation of every line after the edit.
-function updateNote(previous: LinkIndex, tr: Transaction, previews: Mounts): LinkIndex {
+function updateNote(previous: LinkIndex, tr: Transaction, previews: EditorMounts): LinkIndex {
   const oldDoc = tr.startState.doc, doc = tr.newDoc;
   let start = doc.length, end = 0;
   tr.changes.iterChangedRanges((_a, _b, from, to) => {
@@ -216,7 +222,7 @@ interface NoteState extends LinkIndex {
   concealed: DecorationSet;
 }
 
-function initial(doc: Text, previews: Mounts): NoteState {
+function initial(doc: NoteText, previews: EditorMounts): NoteState {
   return { ...scan(doc, previews), loaded: new Map(), editing: null, concealed: Decoration.none };
 }
 
@@ -232,7 +238,7 @@ function moveSources(previous: NoteState, tr: Transaction): ReadonlyMap<number, 
 
 // Replacing only inline source independently from the block widget keeps the
 // mounted image (including its decoded bytes) alive when the line is revealed.
-function updateDisclosure(previous: NoteState, tr: Transaction, previews: Mounts): NoteState {
+function updateDisclosure(previous: NoteState, tr: Transaction, previews: EditorMounts): NoteState {
   let sources = moveSources(previous, tr);
   const cursor = tr.newSelection.main.head;
   const line = tr.newDoc.lineAt(cursor);
@@ -261,7 +267,7 @@ function updateDisclosure(previous: NoteState, tr: Transaction, previews: Mounts
   return { ...index, loaded: sources, editing, concealed: Decoration.set(ranges, true) };
 }
 
-export function createPreviewField(previews: Mounts) {
+export function createPreviewField(previews: EditorMounts) {
   const live = (state: EditorState) => state.field(editorLivePreviewField, false) === true;
   return StateField.define<NoteState | null>({
     create: state => live(state) ? initial(state.doc, previews) : null,
@@ -332,19 +338,15 @@ export function processReading(
     for (const { node, url, offset } of readingLinks(block).reverse()) {
       let anchor = node;
       if (offset !== undefined) {
-        const link = root.ownerDocument.createElement('a');
-        link.className = 'external-link';
-        link.href = url;
-        link.textContent = url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        const bare = (node as globalThis.Text).splitText(offset);
+        const link = block.createEl('a', {
+          cls: 'external-link', text: url, attr: { href: url, target: '_blank', rel: 'noopener noreferrer' },
+        });
+        const bare = (node as Text).splitText(offset);
         bare.splitText(url.length);
         bare.replaceWith(link);
         anchor = link;
       }
-      const host = root.ownerDocument.createElement('span');
-      host.className = 'div-reading-preview';
+      const host = block.createSpan({ cls: 'div-reading-preview' });
       anchor.after(host);
       const release = previews.mount(host, url);
       const child = new MarkdownRenderChild(host);

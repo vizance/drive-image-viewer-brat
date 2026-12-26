@@ -1,8 +1,19 @@
-import { fetchPreview, parseDriveLink, PreviewError, type DriveReference } from "./preview-drive";
+import { fetchPreview, fetchSharper, parseDriveLink, PreviewError, type DriveFile, type DriveReference } from "./preview-drive";
 import { demoCard } from "./preview-demo";
-import { bindZoom, magnifier } from "./zoom";
+import { IMAGE_HEIGHT, type ImageSize } from "./settings-data";
+import { bindZoom, magnifier, type Sharper } from "./zoom";
 
 export { parseDriveLink };
+
+// Padding above and below the image. Keep in step with .div-preview.
+const BOX_PADDING = 16;
+
+const heightKey = (url: string, width: number) => `${Math.round(width)} ${url}`;
+
+/** A detached parent in the element's own window. New nodes belong to that window before they are shown. */
+export function offscreen(el: HTMLElement): DocumentFragment {
+  return el.ownerDocument.createDocumentFragment();
+}
 
 interface PreviewActions {
   ready(loaded: boolean): void;
@@ -14,7 +25,12 @@ interface Slot {
   cover: boolean;
   releaseZoom?: () => void;
   loaded?: boolean;
+  // A picture is on screen, so the box follows its height.
+  shown?: boolean;
+  // Last measured height of this box. It stays after the picture is released.
+  height?: number;
   el: HTMLElement;
+  url: string;
   ref: DriveReference;
   near: boolean;
   generation: number;
@@ -23,32 +39,25 @@ interface Slot {
 }
 
 function status(el: HTMLElement, message: string, retry?: () => void): void {
-  const label = el.ownerDocument.createElement("span");
-  label.className = "div-preview-status";
-  label.textContent = message;
+  el.replaceChildren();
+  const label = el.createSpan({ cls: "div-preview-status", text: message });
   if (retry) {
-    const button = el.ownerDocument.createElement("button");
-    button.type = "button";
-    button.textContent = "Retry";
+    const button = label.createEl("button", { text: "Retry", attr: { type: "button" } });
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       retry();
     }, { once: true });
-    label.append(button);
   }
-  el.replaceChildren(label);
 }
 
 // Live Preview uses a native button so mouse, touch, Enter and Space all
 // produce exactly one click. Keyboard events must not also edit the note.
-function revealButton(slot: Slot, content: HTMLElement): HTMLButtonElement {
-  const button = slot.el.ownerDocument.createElement("button");
-  button.type = "button";
-  button.className = "div-preview-reveal";
-  button.title = "Show image link";
-  button.setAttribute("aria-label", button.title);
-  button.append(content);
+function revealButton(slot: Slot, parent: HTMLElement): HTMLButtonElement {
+  const label = "Show image link";
+  const button = parent.createEl("button", {
+    cls: "div-preview-reveal", attr: { type: "button", title: label, "aria-label": label },
+  });
   const stopEditing = (event: KeyboardEvent) => {
     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   };
@@ -62,47 +71,37 @@ function revealButton(slot: Slot, content: HTMLElement): HTMLButtonElement {
   return button;
 }
 
-function renderPicture(slot: Slot, picture: HTMLImageElement | HTMLCanvasElement): void {
+function renderPicture(slot: Slot, picture: HTMLImageElement | HTMLCanvasElement, sharper?: Sharper): void {
   if (slot.cover) {
     slot.el.replaceChildren(picture);
     return;
   }
-  const doc = slot.el.ownerDocument;
-  let primary: HTMLElement;
-  if (slot.actions) {
-    primary = revealButton(slot, picture);
-  } else if (slot.ref.demo) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "div-preview-demo";
-    button.setAttribute("aria-label", "Zoom in on the offline demo");
+  slot.el.replaceChildren();
+  if (slot.ref.demo && !slot.actions) {
+    const button = slot.el.createEl("button", {
+      cls: "div-preview-demo", attr: { type: "button", "aria-label": "Zoom in on the offline demo" },
+    });
     button.append(picture);
-    slot.el.replaceChildren(button);
     slot.releaseZoom = bindZoom(button, picture);
     return;
-  } else {
-    // Never forward unvalidated query parameters to the original-file viewer.
-    const anchor = doc.createElement("a");
-    anchor.href = `https://drive.google.com/file/d/${slot.ref.id}/view` +
-      (slot.ref.resourceKey ? `?resourcekey=${slot.ref.resourceKey}` : "");
-    anchor.className = "div-preview-original";
-    anchor.title = "Open original in Google Drive";
-    anchor.setAttribute("aria-label", anchor.title);
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.append(picture);
-    primary = anchor;
   }
-  const frame = doc.createElement("span");
-  frame.className = "div-preview-frame";
-  const zoom = magnifier(doc);
-  frame.append(primary, zoom);
-  slot.el.replaceChildren(frame);
-  slot.releaseZoom = bindZoom(zoom, picture);
+  const frame = slot.el.createSpan({ cls: "div-preview-frame" });
+  if (slot.actions || slot.ref.demo) revealButton(slot, frame).append(picture);
+  else {
+    // Never forward unvalidated query parameters to the original-file viewer.
+    const href = `https://drive.google.com/file/d/${slot.ref.id}/view` +
+      (slot.ref.resourceKey ? `?resourcekey=${slot.ref.resourceKey}` : "");
+    const label = "Open original in Google Drive";
+    frame.createEl("a", {
+      cls: "div-preview-original",
+      attr: { href, title: label, "aria-label": label, target: "_blank", rel: "noopener noreferrer" },
+    }).append(picture);
+  }
+  slot.releaseZoom = bindZoom(magnifier(frame), picture, sharper);
 }
 
 function renderDemo(slot: Slot): void {
-  const card = demoCard(slot.el.ownerDocument);
+  const card = demoCard(offscreen(slot.el));
   slot.release = () => {
     card.width = 0;
     card.height = 0;
@@ -110,13 +109,12 @@ function renderDemo(slot: Slot): void {
   renderPicture(slot, card);
 }
 
-async function showImage(slot: Slot, blob: Blob, active: () => boolean): Promise<boolean> {
-  const doc = slot.el.ownerDocument;
-  const win = doc.defaultView;
+async function showImage(slot: Slot, blob: Blob, active: () => boolean, sharper?: Sharper): Promise<boolean> {
+  const win = slot.el.ownerDocument.defaultView;
   if (!active() || !win || slot.ref.demo) return false;
-  const img = doc.createElement("img");
-  img.className = "div-preview-image";
-  img.alt = "Google Drive image preview";
+  const img = offscreen(slot.el).createEl("img", {
+    cls: "div-preview-image", attr: { alt: "Google Drive image preview" },
+  });
   img.draggable = false;
   const objectUrl = win.URL.createObjectURL(blob);
   const release = () => {
@@ -129,7 +127,7 @@ async function showImage(slot: Slot, blob: Blob, active: () => boolean): Promise
     img.src = objectUrl;
     await img.decode();
     if (!active()) return false;
-    renderPicture(slot, img);
+    renderPicture(slot, img, sharper);
     displayed = true;
     return true;
   } catch {
@@ -145,6 +143,12 @@ async function showImage(slot: Slot, blob: Blob, active: () => boolean): Promise
 export class PreviewManager {
   private readonly slots = new Set<Slot>();
   private readonly queue = new Set<Slot>();
+  // Sharper copies for zoom. Someone is looking at that photo now, so these go first.
+  private readonly zooms = new Set<{ open: () => boolean; run: () => Promise<void> }>();
+  // Measured heights for a box that the editor rebuilds on the way back.
+  // Panes differ in width, so each entry belongs to one link at one width.
+  private readonly heights = new Map<string, number>();
+  private size: ImageSize = "small";
   private running = 0;
   private disposed = false;
 
@@ -161,6 +165,46 @@ export class PreviewManager {
     return this.attach(host, url, true);
   }
 
+  setSize(size: ImageSize): void {
+    this.size = size;
+    this.heights.clear();
+    for (const slot of this.slots) {
+      delete slot.height;
+      this.fit(slot);
+    }
+  }
+
+  /** Height of a preview in a note of this width, before or after it has loaded. */
+  estimatedHeight(url: string, width: number): number {
+    return this.heights.get(heightKey(url, width)) ?? IMAGE_HEIGHT[this.size] + BOX_PADDING;
+  }
+
+  /** A new box takes over the height that the same link had at the same width. */
+  private recall(slot: Slot): void {
+    if (slot.cover || slot.height !== undefined || !this.heights.size) return;
+    slot.height = this.heights.get(heightKey(slot.url, slot.el.getBoundingClientRect().width));
+    if (slot.height !== undefined) this.fit(slot);
+  }
+
+  private fit(slot: Slot): void {
+    if (slot.cover) return;
+    slot.el.classList.toggle("div-preview-natural", this.size !== "small");
+    // Until the first load, every size starts with the box of a small image.
+    const height = slot.shown ? 0 : slot.height ?? IMAGE_HEIGHT.small + BOX_PADDING;
+    slot.el.setCssProps({
+      "--div-preview-max": `${IMAGE_HEIGHT[this.size]}px`,
+      "--div-preview-box": `${height}px`,
+    });
+  }
+
+  private measure(slot: Slot): void {
+    if (slot.cover || !slot.shown || this.size === "small") return;
+    const { height, width } = slot.el.getBoundingClientRect();
+    if (height <= 0) return;
+    slot.height = height;
+    this.heights.set(heightKey(slot.url, width), height);
+  }
+
   private attach(el: HTMLElement, url: string, cover: boolean, actions?: PreviewActions): () => void {
     const ref = parseDriveLink(url);
     if (!ref || this.disposed) return () => {};
@@ -171,20 +215,22 @@ export class PreviewManager {
     const onVisibility = () => this.update(slot);
     let observer: IntersectionObserver | undefined;
     const slot: Slot = {
-      el, ref, actions, cover, near: false, generation: 0,
+      el, url, ref, actions, cover, near: false, generation: 0,
       disconnect: () => {
         if (!this.slots.delete(slot)) return;
         observer?.disconnect();
         doc.removeEventListener("visibilitychange", onVisibility);
         this.clear(slot);
-        if (!cover) el.classList.remove("div-preview");
+        if (!cover) el.classList.remove("div-preview", "div-preview-natural");
       },
     };
     this.slots.add(slot);
+    this.fit(slot);
     doc.addEventListener("visibilitychange", onVisibility);
     // CodeMirror attaches the widget to its scroller after toDOM returns.
     queueMicrotask(() => {
       if (!this.slots.has(slot)) return;
+      this.recall(slot);
       if (!win.IntersectionObserver) {
         status(el, cover ? "Preview unavailable" : "Update Obsidian to see image previews.");
         this.report(slot, false);
@@ -192,7 +238,10 @@ export class PreviewManager {
       }
       observer = new win.IntersectionObserver(entries => {
         const item = entries[entries.length - 1];
-        if (!item || !this.slots.has(slot) || slot.near === item.isIntersecting) return;
+        if (!item || !this.slots.has(slot)) return;
+        // Reading view can attach a box later than the first try.
+        this.recall(slot);
+        if (slot.near === item.isIntersecting) return;
         slot.near = item.isIntersecting;
         this.update(slot);
       }, {
@@ -220,6 +269,8 @@ export class PreviewManager {
   }
 
   private clear(slot: Slot): void {
+    this.measure(slot);
+    slot.shown = false;
     slot.generation++;
     this.queue.delete(slot);
     slot.releaseZoom?.();
@@ -227,6 +278,7 @@ export class PreviewManager {
     slot.release?.();
     delete slot.release;
     slot.el.replaceChildren();
+    this.fit(slot);
     if (slot.loaded) this.report(slot, false);
   }
 
@@ -250,17 +302,39 @@ export class PreviewManager {
 
   private drain(): void {
     // Keep an in-flight request counted until it settles, even after scrolling away.
-    while (this.running < 2 && this.queue.size > 0) {
-      const slot = this.queue.values().next().value;
-      if (!slot) break;
-      this.queue.delete(slot);
-      if (!this.visible(slot)) continue;
+    while (this.running < 2) {
+      const job = this.nextJob();
+      if (!job) break;
       this.running++;
-      void this.run(slot).finally(() => {
+      void job().catch(() => undefined).finally(() => {
         this.running--;
         this.drain();
       });
     }
+  }
+
+  private nextJob(): (() => Promise<void>) | null {
+    for (const zoom of this.zooms) {
+      this.zooms.delete(zoom);
+      if (zoom.open()) return zoom.run;
+    }
+    for (const slot of this.queue) {
+      this.queue.delete(slot);
+      if (this.visible(slot)) return () => this.run(slot);
+    }
+    return null;
+  }
+
+  private sharper(ref: DriveFile, thumbnail: string): Sharper {
+    return (open, show) => {
+      const active = () => open() && this.connected();
+      this.zooms.add({ open: active, run: async () => {
+        // The preview stays in place when a sharper copy is unavailable.
+        const blob = await fetchSharper(ref, this.token, active, thumbnail);
+        if (blob) await show(blob);
+      } });
+      this.drain();
+    };
   }
 
   private async run(slot: Slot): Promise<void> {
@@ -270,7 +344,11 @@ export class PreviewManager {
     try {
       if (!active()) return;
       if (slot.ref.demo) renderDemo(slot);
-      else await fetchPreview(slot.ref, this.token, active, blob => showImage(slot, blob, active));
+      else {
+        const ref = slot.ref;
+        await fetchPreview(ref, this.token, active, (blob, thumbnail) => showImage(slot, blob, active,
+          thumbnail ? this.sharper(ref, thumbnail) : undefined));
+      }
     } catch (error) {
       if (!active()) return;
       if (slot.cover) {
@@ -284,6 +362,10 @@ export class PreviewManager {
       this.report(slot, false);
       return;
     }
-    if (active()) this.report(slot, true);
+    if (!active()) return;
+    slot.shown = true;
+    this.fit(slot);
+    this.measure(slot);
+    this.report(slot, true);
   }
 }

@@ -1,7 +1,10 @@
-import { Platform, PluginSettingTab, requestUrl, Setting, type Plugin } from 'obsidian';
-import { AuthError, desktopClient, exchange, TOKEN_URL, type Exchange } from './auth-core';
+import { Platform, PluginSettingTab, Notice, requestUrl, requireApiVersion, Setting, type Plugin, type SettingDefinitionItem } from 'obsidian';
+import { AuthError, desktopClient, exchange, explain, TOKEN_URL, type Exchange } from './auth-core';
 import { signIn } from './auth-loopback';
 import { LocalSession } from './auth-state';
+import { notices, PairModal, readPairing } from './pair-qr';
+import { connection, desktopPairing, mobilePairing, pairDescription } from './pair-panel';
+import { readImageSize, type ImageSetting } from './settings-data';
 
 const demo = 'https://drive-preview.invalid/demo';
 const post: Exchange = async body => {
@@ -15,230 +18,231 @@ const post: Exchange = async body => {
 export class AuthController {
   private readonly state: LocalSession;
   private readonly tab: DriveSettings;
+  private dialog?: PairModal;
 
-  constructor(private plugin: Plugin, onChange: () => void) {
+  constructor(private plugin: Plugin, onChange: () => void, images: ImageSetting) {
     this.state = new LocalSession(plugin.app.secretStorage, post, () => {
       this.tab.updateConnection();
       onChange();
     });
-    this.tab = new DriveSettings(plugin, this.state);
+    this.tab = new DriveSettings(plugin, this.state, images);
   }
   setup() { this.plugin.addSettingTab(this.tab); }
   connected = () => this.state.connected();
   token = (rejected?: string) => this.state.token(rejected);
-  dispose() { this.tab.hide(); this.state.dispose(); }
+
+  /** A scanned link, or one opened by any other app or web page. It never connects by itself. */
+  receive(params: Record<string, unknown>) {
+    if (Platform.isDesktopApp) { new Notice(notices.desktop); return; }
+    // The open dialog keeps its own details, so another page cannot swap in someone else's account.
+    if (this.dialog && !this.dialog.closed) return;
+    if (this.state.connected()) { new Notice(notices.already); return; }
+    const pair = readPairing(params);
+    if (!pair) { new Notice(notices.invalid); return; }
+    this.dialog = new PairModal(this.plugin.app, this.state, pair);
+    this.dialog.open();
+  }
+  dispose() {
+    this.dialog?.close();
+    this.tab.hide();
+    this.state.dispose();
+  }
 }
 
-type Look = 'plain' | 'cta' | 'warning';
+type Look = 'plain' | 'cta';
 function action(row: Setting, label: string, run: () => void, look: Look = 'plain') {
   let el!: HTMLButtonElement;
   row.addButton(btn => {
     btn.setButtonText(label).onClick(run);
     if (look === 'cta') btn.setCta();
-    if (look === 'warning') btn.setWarning();
     el = btn.buttonEl;
   });
   return el;
 }
-function password(row: Setting, label: string, limit: number) {
-  let el!: HTMLInputElement;
-  row.setClass('div-auth-field').addText(text => { el = text.inputEl; });
-  const attrs = { type: 'password', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off',
-    spellcheck: 'false', maxlength: String(limit), 'aria-label': label };
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-  return el;
+type Say = (text: string, failed?: boolean) => void;
+type OnClear = (undo: () => void) => void;
+/** One settings row. Obsidian 1.13 and later renders it from the definition, display() on earlier versions. */
+interface Row {
+  name: string;
+  desc: string | DocumentFragment;
+  searchable: boolean;
+  render: (row: Setting) => () => void;
 }
-
 class DriveSettings extends PluginSettingTab {
   private operation?: AbortController;
-  private expiration?: number;
   private visible = false;
-  private status?: HTMLElement;
-  constructor(plugin: Plugin, private state: LocalSession) { super(plugin.app, plugin); }
+  private readonly rendered = new Set<() => void>();
+  constructor(plugin: Plugin, private state: LocalSession, private images: ImageSetting) { super(plugin.app, plugin); }
 
-  updateConnection() { if (this.visible) this.display(); }
+  updateConnection() {
+    // Stop pairing immediately even if the host defers the settings redraw.
+    this.clearRows();
+    this.refresh();
+  }
 
-  private cancel() {
-    this.operation?.abort();
-    this.operation = undefined;
-    if (this.expiration !== undefined) window.clearTimeout(this.expiration);
-    this.expiration = undefined;
+  private refresh() {
+    if (requireApiVersion('1.13.0')) this.update();
+    else if (this.visible) this.renderPage();
+  }
+  override getSettingDefinitions(): SettingDefinitionItem[] {
+    return [{ type: 'group', cls: 'div-auth', items: this.rows() }];
+  }
+  // Called by Obsidian before 1.13 only.
+  override display() { this.renderPage(); }
+  private renderPage() {
+    this.visible = true;
+    this.clearRows();
+    this.containerEl.replaceChildren();
+    const panel = this.containerEl.createDiv({ cls: 'div-auth' });
+    for (const { name, desc, render } of this.rows()) render(new Setting(panel).setName(name).setDesc(desc));
   }
   override hide() {
     this.visible = false;
-    this.cancel();
-    this.status = undefined;
-    this.clearInputs();
+    this.clearRows();
     this.containerEl.replaceChildren();
   }
 
-  private clearInputs() {
-    for (const field of this.containerEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
-      field.value = '';
-    }
+  private clearRows() { for (const clear of this.rendered) clear(); }
+  /** Obsidian reuses a row's element between renders, so everything outside its control area is undone here. */
+  private row(name: string, desc: string | DocumentFragment, build: (row: Setting, onClear: OnClear) => void, searchable = true): Row {
+    return { name, desc, searchable, render: row => {
+      const undo: (() => void)[] = [];
+      const clear = () => {
+        this.rendered.delete(clear);
+        for (const step of undo.splice(0)) step();
+      };
+      // A separate settings window can close without first calling hide().
+      const owner = row.settingEl.ownerDocument.defaultView;
+      owner?.addEventListener('pagehide', clear);
+      undo.push(() => owner?.removeEventListener('pagehide', clear));
+      this.rendered.add(clear);
+      build(row, step => { undo.push(step); });
+      return clear;
+    } };
   }
 
-  private message(text: string, failed = false) {
-    if (!this.status) return;
-    this.status.textContent = text;
-    this.status.classList.toggle('div-auth-error', failed);
-  }
-
-  private async run(row: Setting, btn: HTMLButtonElement, hint: string, work: (signal: AbortSignal) => Promise<void>) {
-    if (this.operation) return;
-    const op = new AbortController();
-    this.operation = op;
-    btn.disabled = true;
-    this.message(hint);
-    const stop = action(row, 'Cancel', () => this.display());
-    try {
-      await work(op.signal);
-    } catch (e) {
-      if (!op.signal.aborted) this.message(e instanceof AuthError ? e.message : 'Could not connect. Check your internet connection and try again.', true);
-    } finally {
-      if (this.operation === op) this.operation = undefined;
-      btn.disabled = false;
-      stop.remove();
-    }
-  }
-
-  override display() {
-    this.cancel();
-    this.visible = true;
-    const root = this.containerEl;
-    this.clearInputs();
-    root.replaceChildren();
-    const panel = root.createDiv({ cls: 'div-auth' });
-    const connect = panel.createDiv();
-    this.status = panel.createDiv({ cls: 'div-auth-status', attr: { role: 'status', 'aria-live': 'polite' } });
-    const connected = this.state.connected();
-    new Setting(connect).setName('Google Drive')
-      .setDesc(connected ? 'Connected on this device.' : 'Not connected on this device.');
-    if (connected) this.connectedPanel(connect);
-    else if (Platform.isDesktopApp) this.desktopPanel(connect);
-    else this.mobilePanel(connect);
-    const example = new Setting(panel).setName('Try the demo')
-      .setDesc('Paste the link on its own line in Live Preview or Reading view. No sign-in required.');
-    example.descEl.createDiv().createEl('code', { text: demo });
-    const result = panel.createDiv({ attr: { role: 'status' } });
-    action(example, 'Copy demo link', () => {
-      void this.copy(demo, result, 'Copied. Paste the link on a blank line in a note.');
-    });
-  }
-
-  private desktopPanel(group: HTMLElement) {
-    const client = new Setting(group).setName('1. Create a Google OAuth client')
-      .setDesc('Choose Desktop app and download the JSON file. Keep the file outside your vault.');
-    action(client, 'Open Google Cloud', () => { window.open('https://console.cloud.google.com/auth/overview/personal', '_blank'); });
-    const api = new Setting(group).setName('2. Turn on the Google Drive API')
-      .setDesc('Use the same Google Cloud project as in step 1.');
-    action(api, 'Open API page', () => { window.open('https://console.cloud.google.com/apis/library/drive.googleapis.com', '_blank'); });
-    const login = new Setting(group).setName('3. Sign in with the JSON file')
-      .setDesc('Sign in to the account that holds your images. Read-only access lets this plugin view and download all files in your Google Drive, so use it only on your own devices and in vaults you trust.');
-    const input = group.createEl('input', { attr: { type: 'file', accept: '.json,application/json' } });
-    input.hidden = true;
-    const start = action(login, 'Choose JSON and sign in', () => input.click(), 'cta');
-    input.onchange = () => {
-      const file = input.files?.[0];
-      input.value = '';
-      if (!file || !Platform.isDesktopApp) return;
-      void this.run(login, start, 'Finish signing in to Google in your browser, then return here.', async signal => {
-        if (file.size > 32768) throw new AuthError('This file is too large. Choose the Desktop app JSON file from Google Cloud.');
-        const credentials = desktopClient(await file.text());
-        if (signal.aborted) return;
-        const flow = await signIn(credentials, signal, async url => {
-          // Do not send OAuth to Obsidian's optional in-app web viewer.
-          const { shell } = await import('electron');
-          if (!signal.aborted) await shell.openExternal(url);
-        });
-        if (signal.aborted) return;
-        const verified = await exchange(post, credentials, flow);
-        if (!signal.aborted) this.state.accept(verified);
-      });
+  /** A line below the description that screen readers announce. */
+  private status(row: Setting, onClear: OnClear): Say {
+    const el = row.infoEl.createDiv({ cls: 'div-auth-status', attr: { role: 'status', 'aria-live': 'polite' } });
+    onClear(() => el.remove());
+    return (text, failed = false) => {
+      el.textContent = text;
+      el.classList.toggle('div-auth-error', failed);
     };
   }
 
-  private mobilePanel(group: HTMLElement) {
-    new Setting(group).setName('Pair with your Mac').setHeading()
-      .setDesc('Read-only access lets this plugin view and download all files in your Google Drive. Use it only on your own devices and in vaults you trust.');
-    const data = new Setting(group).setName('Encrypted data')
-      .setDesc('On your Mac, open the plugin settings and select Start pairing, then Copy encrypted data. Paste it here using Universal Clipboard.');
-    const packet = password(data, 'Encrypted data', 12000);
-    const pairing = new Setting(group).setName('Pairing code')
-      .setDesc('Type the code shown on your Mac. Hyphens are optional.');
-    const code = password(pairing, 'Pairing code', 128);
-    const toggle = action(pairing, 'Show code', () => {
-      const reveal = code.type === 'password';
-      code.type = reveal ? 'text' : 'password';
-      toggle.textContent = reveal ? 'Hide code' : 'Show code';
-      toggle.setAttribute('aria-pressed', String(reveal));
+  /** One operation at a time. Leaving or redrawing the row stops it. */
+  private task(row: Setting, onClear: OnClear) {
+    const say = this.status(row, onClear);
+    onClear(() => {
+      this.operation?.abort();
+      this.operation = undefined;
     });
-    toggle.setAttribute('aria-pressed', 'false');
-    const submit = action(pairing, 'Finish pairing', () => {
-      const encrypted = packet.value;
-      const key = code.value;
-      if (!encrypted.trim() || !key.trim()) { this.message('Enter both the encrypted data and the pairing code.', true); return; }
-      if (code.type === 'text') toggle.click();
-      packet.value = '';
-      code.value = '';
-      void this.run(pairing, submit, 'Checking access with Google…', signal => this.state.link(encrypted, key, signal));
-    }, 'cta');
-    code.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
+    const run = async (btn: HTMLButtonElement, hint: string, work: (signal: AbortSignal) => Promise<void>) => {
+      if (this.operation) return;
+      const op = new AbortController();
+      this.operation = op;
+      btn.disabled = true;
+      say(hint);
+      const stop = action(row, 'Cancel', () => this.refresh());
+      try {
+        await work(op.signal);
+      } catch (e) {
+        if (!op.signal.aborted) say(explain(e), true);
+      } finally {
+        if (this.operation === op) this.operation = undefined;
+        btn.disabled = false;
+        stop.remove();
+      }
+    };
+    return { say, run };
   }
 
-  private connectedPanel(group: HTMLElement) {
-    if (Platform.isDesktopApp) {
-      const row = new Setting(group).setName('Pair an iPhone or iPad')
-        .setDesc('Show the same photos on another device. It connects on its own, even when this Mac is off.');
-      const pair = action(row, 'Start pairing', () => {
-        void this.run(row, pair, 'Preparing pairing details…', async signal => {
-          const data = await this.state.pairing();
-          if (signal.aborted) return;
-          this.message('');
-          this.showPacket(row, data);
-          pair.hidden = true;
-        });
-      }, 'cta');
+  private rows(): Row[] {
+    const connected = this.state.connected();
+    const account: Row[] = [];
+    if (connected) {
+      account.push(this.row('Google Drive', 'Connected on this device.', (row, onClear) => {
+        onClear(connection(row, this.state, Platform.isDesktopApp));
+      }));
+      if (Platform.isDesktopApp) {
+        account.push(this.row('Pair an iPhone or iPad', pairDescription, (row, onClear) => {
+          onClear(desktopPairing(row, this.state));
+        }));
+      }
+    } else if (Platform.isDesktopApp) {
+      account.push(this.row('Google Drive', 'Not connected on this device.', () => {}), ...this.desktopRows());
+    } else {
+      account.push(this.row('Connect with your Mac', 'Not connected', (row, onClear) => {
+        onClear(mobilePairing(row, this.state));
+      }));
     }
-    const local = new Setting(group).setName('Disconnect this device')
-      .setDesc('Removes access on this device only. To revoke access on all devices, open your ');
-    local.descEl.createEl('a', { text: 'Google Account',
-      attr: { href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener noreferrer' } });
-    local.descEl.append('.');
-    action(local, 'Disconnect', () => {
-      try { this.state.disconnect(); }
-      catch { this.message('Could not disconnect this device. Revoke access in your Google Account.', true); }
-    }, 'warning');
+    return [
+      ...account,
+      this.row('Image size in notes', 'Applies to Live Preview and Reading view. Bases card covers stay the same.', (row, onClear) => {
+        const say = this.status(row, onClear);
+        row.addDropdown(list => {
+          list.addOptions({ small: 'Small', medium: 'Medium', large: 'Large' }).setValue(this.images.size)
+            .onChange(value => {
+              this.images.set(readImageSize({ imageSize: value }))
+                .then(() => say(''), () => say('Could not save the image size. Try again.', true));
+            });
+          list.selectEl.setAttribute('aria-label', 'Image size in notes');
+        });
+      }),
+      this.row('Try the demo', createFragment(desc => {
+        desc.append('Paste the link on its own line in Live Preview or Reading view. No sign-in required.');
+        desc.createDiv().createEl('code', { text: demo });
+      }), (row, onClear) => {
+        const say = this.status(row, onClear);
+        action(row, 'Copy demo link', () => {
+          void this.copy(demo, say, 'Copied. Paste the link on a blank line in a note.');
+        });
+      }),
+    ];
   }
 
-  private showPacket(row: Setting, data: { packet: string; code: string; expires: number }) {
-    action(row, 'Hide pairing details', () => this.display());
-    const box = row.settingEl.parentElement!.createDiv();
-    row.settingEl.after(box);
-    const encrypted = new Setting(box).setName('Encrypted data')
-      .setDesc('Paste this on your iPhone or iPad within 10 minutes. Never share or screenshot it.');
-    const note = box.createDiv({ attr: { role: 'status' } });
-    action(encrypted, 'Copy encrypted data', () => {
-      void this.copy(data.packet, note, 'Copied. Paste it into Encrypted data on your iPhone or iPad.');
-    }, 'cta');
-    const manual = box.createEl('details');
-    manual.createEl('summary', { text: 'Copy encrypted data manually' });
-    const field = manual.createEl('textarea', { attr: { readonly: '', spellcheck: 'false', 'aria-label': 'Encrypted data' } });
-    field.value = data.packet;
-    field.onclick = () => field.select();
-    new Setting(box).setName('Pairing code').setClass('div-auth-field')
-      .setDesc('Type this code on your iPhone or iPad. Keep it separate from the encrypted data. Never share or screenshot it.')
-      .controlEl.createEl('code', { text: data.code, cls: 'div-auth-key' });
-    this.expiration = window.setTimeout(() => {
-      this.display();
-      this.message('Pairing details expired. Select Start pairing to try again.');
-    }, Math.max(0, data.expires - Date.now()));
+  private desktopRows(): Row[] {
+    return [
+      this.row('1. Create a Google OAuth client', 'Choose Desktop app and download the JSON file. Keep the file outside your vault.', row => {
+        action(row, 'Open Google Cloud', () => { window.open('https://console.cloud.google.com/auth/overview/personal', '_blank'); });
+      }),
+      this.row('2. Turn on the Google Drive API', 'Use the same Google Cloud project as in step 1.', row => {
+        action(row, 'Open API page', () => { window.open('https://console.cloud.google.com/apis/library/drive.googleapis.com', '_blank'); });
+      }),
+      this.row('3. Sign in with the JSON file', 'Sign in to the account that holds your images. Read-only access lets this plugin view and download all files in your Google Drive, so use it only on your own devices and in vaults you trust.', (row, onClear) => {
+        const { run } = this.task(row, onClear);
+        const input = row.controlEl.createEl('input', { attr: { type: 'file', accept: '.json,application/json' } });
+        input.hidden = true;
+        const start = action(row, 'Choose JSON and sign in', () => input.click(), 'cta');
+        input.onchange = () => {
+          const file = input.files?.[0];
+          input.value = '';
+          if (!file || !Platform.isDesktopApp) return;
+          void run(start, 'Finish signing in to Google in your browser, then return here.', signal => this.signIn(file, signal));
+        };
+      }),
+    ];
   }
 
-  private async copy(data: string, status: HTMLElement, success: string) {
+  private async signIn(file: File, signal: AbortSignal) {
+    if (file.size > 32768) throw new AuthError('This file is too large. Choose the Desktop app JSON file from Google Cloud.');
+    const credentials = desktopClient(await file.text());
+    if (signal.aborted) return;
+    const flow = await signIn(credentials, signal, async url => {
+      // Do not send OAuth to Obsidian's optional in-app web viewer.
+      const { shell } = await import('electron');
+      if (!signal.aborted) await shell.openExternal(url);
+    });
+    if (signal.aborted) return;
+    const verified = await exchange(post, credentials, flow);
+    if (!signal.aborted) this.state.accept(verified);
+  }
+
+  private async copy(data: string, say: Say, success: string) {
     try {
       await navigator.clipboard.writeText(data);
-      status.textContent = success;
-    } catch { status.textContent = 'Could not copy. Select the text and copy it manually.'; }
+      say(success);
+    } catch { say('Could not copy. Select the text and copy it manually.'); }
   }
 }

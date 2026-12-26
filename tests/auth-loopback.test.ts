@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { signIn } from '../src/auth-loopback';
+
+vi.mock('obsidian', () => ({ Platform: { isDesktop: true } }));
+vi.stubGlobal('window', globalThis);
 
 it('accepts a valid callback after bad state on a loopback listener, with no browser or external traffic', async () => {
   const stop = new AbortController();

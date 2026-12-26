@@ -1,15 +1,146 @@
-/* Rows, text and buttons use Obsidian's own styles. Only spacing, touch size and the error colour live here. */
-.div-auth :is([role=status], details) { margin-block: 0.5rem; }
+/* Keep the host's settings cards, fonts, palette and button treatments. */
+.div-auth [role=status] { margin-block: 0.5rem; }
 .div-auth [role=status]:empty,
-.div-auth [hidden] { display: none; }
+.div-auth [hidden],
+.div-auth .div-auth-panel:empty { display: none; }
 .div-auth .div-auth-status.div-auth-error { color: var(--text-error); }
-.div-auth :is(button, summary, input) { min-height: 44px; }
-.div-auth summary { line-height: 44px; }
-.div-auth button { height: auto; }
-.div-auth :is(input, textarea) { width: 100%; font-size: 16px; }
-.div-auth textarea { min-height: 44px; }
+.div-auth :is(button, input, textarea, select) { min-height: 44px; }
+.div-auth button { height: auto; max-width: 100%; }
+.div-auth :is(input, textarea) { width: 100%; min-width: 0; font-size: 16px; }
 .div-auth code { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.div-auth .div-auth-key { font-size: 1.15em; letter-spacing: 0.04em; }
-/* A pairing field takes the full row, with its buttons on the next line. */
-.div-auth .div-auth-field { flex-direction: column; align-items: stretch; gap: 0.5rem; }
-.div-auth .div-auth-field .setting-item-control { flex-wrap: wrap; }
+.div-auth :is(.div-auth-connection, .div-auth-pair) { flex-wrap: wrap; align-items: center; }
+.div-auth :is(.div-auth-connection, .div-auth-pair) > .setting-item-info { flex: 1 1 0; min-width: min(180px, 100%); }
+.div-auth :is(.div-auth-connection, .div-auth-pair) > .setting-item-control { flex: 0 1 auto; flex-wrap: wrap; }
+
+.div-auth .div-auth-connection button { min-width: var(--div-auth-cancel-size, 0px); }
+
+.div-auth .div-auth-panel {
+  width: 100%;
+  min-width: 0;
+  line-height: 1.4;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+}
+.div-auth .div-auth-pair > .div-auth-panel {
+  display: flex;
+  /* Below 520 px (192 + 28 + 300), wrap the QR and timer above the steps. */
+  flex-flow: row wrap-reverse;
+  gap: 20px 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.div-auth .div-auth-pair > .div-auth-panel:empty { display: none; }
+.div-auth .div-auth-steps { flex: 1 1 192px; min-width: 0; }
+.div-auth .div-auth-side { flex: 0 1 300px; min-width: 0; margin-inline: auto; text-align: center; }
+.div-auth :is(.div-auth-qr, .div-auth-hidden) {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+}
+.div-auth .div-auth-qr {
+  display: block;
+  height: auto;
+  /* Keep the white quiet zone in both themes. Align modules to whole pixels to
+     avoid blur on narrower displays, with a cap so dense codes stay large. */
+  box-sizing: border-box;
+  background: white;
+  padding: min(6%, calc(mod(100%, var(--div-qr-unit)) / 2));
+  image-rendering: pixelated;
+}
+.div-auth .div-auth-hidden {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  border: 1px dashed var(--background-modifier-border);
+  color: var(--text-muted);
+}
+.div-auth .div-auth-side .div-auth-time { margin-top: 8px; }
+.div-auth .div-auth-mobile { display: block; }
+.div-auth .div-auth-mobile > .setting-item-info { display: flex; flex-direction: column; margin: 0; }
+.div-auth .div-auth-mobile .setting-item-description { order: -1; padding: 0 0 4px; }
+.div-auth .div-auth-mobile .setting-item-name,
+.div-auth .div-auth-title {
+  font-size: 1.4em;
+  font-weight: 650;
+  line-height: 1.3;
+  margin-bottom: 14px;
+}
+.div-auth .div-auth-panel ol { list-style: none; margin: 0; padding: 0; counter-reset: div-step; }
+.div-auth .div-auth-panel li {
+  counter-increment: div-step;
+  min-height: 24px;
+  position: relative;
+  padding-inline-start: 36px;
+  margin: 0 0 14px;
+}
+.div-auth .div-auth-panel li::before {
+  content: counter(div-step);
+  position: absolute;
+  inset-inline-start: 0;
+  top: -1px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  background: var(--background-modifier-border);
+}
+.div-auth :is(.div-auth-hint, .div-auth-time, .div-auth-status) {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.4;
+}
+.div-auth :is(.div-auth-hint, .div-auth-time) { margin-top: 4px; }
+.div-auth .div-auth-time { font-variant-numeric: tabular-nums; }
+.div-auth .div-auth-panel li > :is(button, textarea) { display: block; margin-top: 8px; white-space: normal; }
+.div-auth .div-auth-steps li,
+.div-auth .div-auth-field { container-type: inline-size; }
+.div-auth .div-auth-key {
+  display: block;
+  background: transparent;
+  color: var(--text-normal);
+  padding: 0;
+  margin-top: 8px;
+  font: 600 1.4em/1.55 var(--font-monospace, monospace);
+  font-size: min(1.4em, 8cqi);
+  letter-spacing: 0.03em;
+  white-space: pre-wrap;
+}
+.div-auth .div-auth-panel button:is(.div-auth-link, .div-auth-eye) {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.div-auth .div-auth-panel button:is(.div-auth-eye, .div-auth-link):focus-visible {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 2px;
+}
+.div-auth .div-auth-panel button.div-auth-link {
+  display: block;
+  color: var(--text-accent);
+  color: color-mix(in srgb, var(--text-accent) 65%, var(--text-normal));
+  white-space: normal;
+  text-align: start;
+  margin-top: 8px;
+}
+.div-auth .div-auth-panel button.div-auth-link:hover { text-decoration: underline; }
+.div-auth .div-auth-field { position: relative; margin-top: 8px; }
+.div-auth .div-auth-field input { display: block; }
+.div-auth .div-auth-field input:not(:only-child) { padding-inline-end: 44px; }
+.div-auth .div-auth-panel button.div-auth-eye {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.div-auth .div-auth-panel button.div-auth-eye:hover { background: var(--background-modifier-hover); }
+.div-auth .div-auth-eye svg { width: 20px; height: 20px; stroke-width: 1.75; }
+.div-auth .div-auth-mobile .mod-cta { width: 100%; }

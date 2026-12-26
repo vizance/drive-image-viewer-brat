@@ -12,10 +12,7 @@ I used to host images on GitHub. The ones I put there were public, and the photo
 
 ## Try it without signing in
 
-You’ll need Obsidian 1.11.4 or later. Install and enable the plugin on each device you want to use.
-
-- [Install the stable release](https://community.obsidian.md/plugins/drive-image-viewer) for private photos and manual pairing
-- [Install with BRAT](https://github.com/vizance/google-drive-image-viewer/blob/1.1.0-beta.3/docs/BRAT.md) and select **1.1.0-beta.3** to try QR pairing, adjustable image sizes and pinch to zoom
+You’ll need Obsidian 1.11.4 or later. [Install Google Drive Image Viewer](https://community.obsidian.md/plugins/drive-image-viewer) and enable it on each device you want to use. If you’re upgrading from 1.0.1, your existing connection carries over.
 
 In **Live Preview**, paste the following line into a blank note.
 
@@ -33,20 +30,22 @@ The plugin requests [read-only access](https://developers.google.com/workspace/d
 
 Follow the [Mac setup guide](docs/setup.md#mac) to create a desktop client in Google Cloud and enable the Drive API. Keep the downloaded JSON file outside your vault. In the plugin settings, select **Choose JSON and sign in**. After signing in, look for **Connected on this device**.
 
-## Show a photo in a note
+## How to use it
 
 1. In Google Drive, select a photo and choose **Copy link**
 2. In Obsidian, paste the link on its own line in **Live Preview**
 
 The photo replaces the link on screen. Tap the photo to edit the URL, or tap the magnifying glass in the upper-right corner to see a larger view.
 
+In 1.1.0, **Image size in notes** changes the preview size in Live Preview and Reading view. Choose **Medium** or **Large** to make handwriting easier to read.
+
 For a [Bases card cover](docs/images/cards-phone.png), put one Drive photo link in the property you use for the cover.
 
 ## Pair an iPhone or iPad
 
-On version 1.0.1, open the plugin settings on your Mac and select **Start pairing**. Follow the [manual pairing steps](docs/setup.md#iphone) on your iPhone or iPad. Keep the encrypted data and pairing code separate. Anyone with both can access your Drive.
+**Stop screen sharing and recording first.** Anyone who captures the QR code can access your Drive.
 
-For QR pairing, install [the beta](https://github.com/vizance/google-drive-image-viewer/releases/tag/1.1.0-beta.3) on both devices. Stop screen sharing and recording before you [show the QR code](https://github.com/vizance/google-drive-image-viewer/blob/1.1.0-beta.3/docs/setup.md#iphone). Anyone who captures it can access your Drive.
+With **1.1.0** on both devices, select **Show QR code** in the plugin settings on your Mac. Scan it with the Camera app on your iPhone or iPad, then select **Connect** in Obsidian. If you can’t scan it, follow the [manual pairing steps](docs/setup.md#iphone).
 
 Once paired, your device can load photos with your Mac turned off. If you think someone saw the QR code or obtained both manual pairing details, [revoke access through Google](https://myaccount.google.com/connections). The QR code hides after 2 minutes. Neither that timeout nor disconnecting one device revokes the shared authorization.
 
@@ -54,12 +53,12 @@ Once paired, your device can load photos with your Mac turned off. If you think 
 
 Try the demo again. If it works, check your internet connection and open the photo in Drive with the same Google account. Make sure the link points to one photo and is the only text on its line.
 
-The plugin fetches images directly from Google and stores credentials locally in Obsidian’s SecretStorage. It can’t upload photos or show Drive photos offline. Windows and Android are untested.
+The plugin contacts Google to sign you in and fetch file details and images. Obsidian’s SecretStorage keeps your credentials on this device. It can’t upload photos or show Drive photos offline. Windows and Android are untested.
 
 [Report an issue](https://github.com/vizance/google-drive-image-viewer/issues) with your device, plugin version and the steps you took. Leave out private links, credentials and pairing details.
 
 ## License
 
-Free under the [MIT license](LICENSE). Uses the Obsidian API and CodeMirror.
+Free under the [MIT license](LICENSE). Uses the Obsidian API and CodeMirror. [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) also uses the MIT license.
 
 Google Drive is a trademark of Google LLC. This plugin is not affiliated with Google or Obsidian.

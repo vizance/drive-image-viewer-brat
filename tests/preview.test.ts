@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import "./obsidian-dom";
 import { PreviewManager, parseDriveLink } from "../src/preview";
+import { IMAGE_HEIGHT, ImageSetting, readImageSize } from "../src/settings-data";
 
 const http = vi.hoisted(() => vi.fn());
 vi.mock("obsidian", () => ({ requestUrl: http }));
@@ -543,10 +546,12 @@ describe("note zoom", () => {
     expect(modal.open).toBe(true);
     expect(modal.getAttribute("aria-label")).toBe("Enlarged image");
     expect(modal.querySelector("button")?.getAttribute("aria-label")).toBe("Close image");
-    expect(modal.querySelector("button")?.title).toBe("Tap the image or press Esc to close");
+    expect(modal.querySelector("button")?.title).toBe("Close image");
     expect(modal.querySelector("img")?.src).toBe(picture?.src);
     expect(modal.querySelector("a")).toBeNull();
-    if (method === "click") modal.querySelector("img")!.click();
+    modal.querySelector("img")!.click();
+    expect(modal.open).toBe(true);
+    if (method === "click") modal.querySelector("button")!.click();
     else if (method === "Escape") modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     else modal.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(modal.isConnected).toBe(false);
@@ -600,6 +605,8 @@ describe("note zoom", () => {
       const card = live.el.querySelector("canvas");
       live.el.querySelector<HTMLButtonElement>(".div-preview-magnify")!.click();
       document.querySelector("dialog canvas")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(document.querySelector("dialog")).not.toBeNull();
+      document.querySelector<HTMLButtonElement>("dialog button")!.click();
       expect(document.querySelector("dialog")).toBeNull();
       expect(live.el.querySelector("canvas")).toBe(card);
       expect(actions.reveal).not.toHaveBeenCalled();
@@ -611,5 +618,120 @@ describe("note zoom", () => {
     } finally {
       canvas.mockRestore();
     }
+  });
+});
+
+describe("image size in notes", () => {
+  const box = (el: HTMLElement) => ({
+    max: el.style.getPropertyValue("--div-preview-max"),
+    keep: el.style.getPropertyValue("--div-preview-box"),
+    natural: el.classList.contains("div-preview-natural"),
+  });
+  /** A box that is back in the page, but still outside the view. */
+  async function rebuilt(width: number) {
+    const el = document.body.appendChild(document.createElement("div"));
+    el.getBoundingClientRect = () => new DOMRect(0, 0, width, parseFloat(box(el).keep));
+    const clean = manager.mount(el, link);
+    await Promise.resolve();
+    return { el, clean };
+  }
+  async function loaded(height: number, width = 600) {
+    http.mockResolvedValueOnce(metadata()).mockResolvedValueOnce(image());
+    const view = await mount();
+    view.el.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
+    await eventLoop();
+    expect(view.el.querySelector("img")).not.toBeNull();
+    return view;
+  }
+
+  it.each([["small", 196, false], ["medium", 400, true], ["large", 720, true]] as const)(
+    "limits a %s image to %i px and to the note's width", async (size, height, natural) => {
+      expect(IMAGE_HEIGHT[size]).toBe(height);
+      manager.setSize(size);
+      const { el } = await loaded(300);
+      expect(box(el)).toMatchObject({ max: `${height}px`, natural });
+      const css = readFileSync("src/preview.css", "utf8");
+      expect(css).toMatch(/\.div-preview \.div-preview-image \{[^}]*max-width: 100%;[^}]*max-height: var\(--div-preview-max, 196px\);/);
+    });
+
+  it("starts at Small, and changes open images at once without loading them again", async () => {
+    const { el } = await loaded(300);
+    const picture = el.querySelector("img");
+    expect(box(el)).toMatchObject({ max: "196px", natural: false });
+    manager.setSize("large");
+    expect(box(el)).toMatchObject({ max: "720px", natural: true });
+    manager.setSize("medium");
+    expect(box(el)).toMatchObject({ max: "400px", natural: true });
+    manager.setSize("small");
+    expect(box(el)).toMatchObject({ max: "196px", natural: false });
+    expect(el.querySelector("img")).toBe(picture);
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["medium", "large"] as const)("keeps a %s box at the same height after it scrolls away", async size => {
+    manager.setSize(size);
+    const { el, clean } = await loaded(389);
+    // The picture sets the height while it is on screen.
+    expect(box(el).keep).toBe("0px");
+    show(el, false);
+    expect(el.childElementCount).toBe(0);
+    expect(box(el).keep).toBe("389px");
+    // The editor can also rebuild the box from scratch on the way back.
+    clean();
+    expect(manager.estimatedHeight(link, 600)).toBe(389);
+    expect(box((await rebuilt(600)).el).keep).toBe("389px");
+    manager.setSize("small");
+    expect(manager.estimatedHeight(link, 600)).toBe(212);
+  });
+
+  it("keeps a height for each pane when the same photo is open at two widths", async () => {
+    manager.setSize("large");
+    const wide = await loaded(736, 960);
+    const narrow = await loaded(266, 334);
+    show(wide.el, false);
+    show(narrow.el, false);
+    expect([box(wide.el).keep, box(narrow.el).keep]).toEqual(["736px", "266px"]);
+    // Drawing one pane again must not pick up the other pane's height.
+    manager.refresh();
+    expect([box(wide.el).keep, box(narrow.el).keep]).toEqual(["736px", "266px"]);
+    wide.clean();
+    narrow.clean();
+    expect(box((await rebuilt(960)).el).keep).toBe("736px");
+    expect(box((await rebuilt(334)).el).keep).toBe("266px");
+    expect([960, 334].map(width => manager.estimatedHeight(link, width))).toEqual([736, 266]);
+    // Nothing is known about a third width yet.
+    expect(box((await rebuilt(500)).el).keep).toBe("212px");
+    expect(manager.estimatedHeight(link, 500)).toBe(736);
+  });
+
+  it("leaves Bases covers alone", async () => {
+    connected = false;
+    const host = document.body.appendChild(document.createElement("div"));
+    const clean = manager.mountCover(host, link);
+    await Promise.resolve();
+    show(host);
+    const before = host.outerHTML;
+    for (const size of ["medium", "large", "small"] as const) {
+      manager.setSize(size);
+      expect(host.outerHTML).toBe(before);
+    }
+    clean();
+  });
+
+  it.each([undefined, null, [], "large", 3, {}, { imageSize: "huge" }, { imageSize: null }, { imageSize: ["large"] }])(
+    "uses Small for missing or damaged data %#", data => { expect(readImageSize(data)).toBe("small"); });
+
+  it("saves only the size, and still starts when the file cannot be read", async () => {
+    const saveData = vi.fn(async () => {});
+    const apply = vi.fn();
+    const setting = new ImageSetting({ loadData: async () => ({ imageSize: "medium", other: "kept out" }), saveData }, apply);
+    await setting.load();
+    expect(apply.mock.calls).toEqual([["medium"]]);
+    await setting.set("large");
+    expect(apply.mock.calls).toEqual([["medium"], ["large"]]);
+    expect(saveData.mock.calls).toEqual([[{ imageSize: "large" }]]);
+    const damaged = new ImageSetting({ loadData: async () => { throw new SyntaxError("Unexpected token"); }, saveData }, apply);
+    await damaged.load();
+    expect(damaged.size).toBe("small");
   });
 });

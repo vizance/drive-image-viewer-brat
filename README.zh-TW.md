@@ -14,10 +14,7 @@
 
 ## 不用登入 Google 就能先試
 
-請使用 Obsidian 1.11.4 以上版本。想在哪台裝置看照片，就在那台裝置安裝並啟用外掛。
-
-- 想在筆記裡看私人照片、手動配對手機或平板，可以從 [Obsidian 外掛商店](https://community.obsidian.md/plugins/drive-image-viewer)安裝正式版
-- 想試掃 QR Code、調整照片大小或雙指縮放，請用 [BRAT](https://github.com/vizance/google-drive-image-viewer/blob/1.1.0-beta.3/docs/BRAT.md) 安裝 **1.1.0-beta.3**
+請使用 Obsidian 1.11.4 以上版本。想在哪台裝置看照片，就在那台裝置從 [Obsidian 外掛商店](https://community.obsidian.md/plugins/drive-image-viewer)安裝並啟用 Google Drive Image Viewer。從 1.0.1 升級的話，原本的連線會保留。
 
 打開一篇空白筆記，切到「即時預覽」。把下面這行貼進筆記裡。
 
@@ -37,20 +34,22 @@ https://drive-preview.invalid/demo
 
 回到外掛設定，按 **Choose JSON and sign in** 選取這個檔案。登入後看到 **Connected on this device** 就可以了。
 
-## 在筆記裡顯示照片
+## 怎麼用
 
 1. 在 Google Drive 選一張照片，按「複製連結」
 2. 回到 Obsidian 的「即時預覽」，把連結單獨貼在一行
 
 看到照片後，網址就會收起來。想改網址就點一下照片，想看大圖就點右上角的放大鏡。
 
+如果手寫筆記裡的字太小，試試 1.1.0 的 **Image size in notes**。把 **Small** 改成 **Medium** 或 **Large** 就能放大預覽。即時預覽和閱讀模式都會跟著調整。
+
 想拿照片當 [Bases 卡片封面](docs/images/cards-phone.png)，在指定為封面的屬性貼上一個 Drive 照片連結就好。
 
 ## 在 iPhone 或 iPad 看照片
 
-使用 1.0.1 的話，在 Mac 的外掛設定按 **Start pairing**，再照著[手動配對教學](docs/setup.zh-TW.md#iphone)操作。請分開保管加密資料和配對碼，同時拿到兩者的人就能存取你的 Drive。
+**請先停止分享螢幕和錄影。** 拍到 QR Code 的人就能存取你的 Google Drive。
 
-想掃 QR Code 的話，兩台裝置都要先裝[測試版](https://github.com/vizance/google-drive-image-viewer/releases/tag/1.1.0-beta.3)。拍到 QR Code 的人就能存取你的 Drive。請先停止分享螢幕和錄影，再照著[掃碼教學](https://github.com/vizance/google-drive-image-viewer/blob/1.1.0-beta.3/docs/setup.zh-TW.md#iphone)操作。
+兩台裝置都裝好 **1.1.0** 後，在 Mac 的外掛設定按 **Show QR code**。用 iPhone 或 iPad 的「相機」掃描，點開連結後在 Obsidian 按 **Connect**。掃不到也可以[手動配對](docs/setup.zh-TW.md#iphone)。
 
 配對完成後，就算 Mac 關機，手機和平板也能連網看照片。
 
@@ -60,12 +59,12 @@ https://drive-preview.invalid/demo
 
 先試試上面的示範連結。如果圖卡有出現，再檢查網路和登入的帳號。用同一個帳號在 Drive 打開那張照片，確認連結指向單張照片，而且那一行沒有其他文字。
 
-外掛直接向 Google 讀取照片，登入資料由 Obsidian 的 SecretStorage 存在本機。目前不能從外掛上傳照片，也不能離線看 Drive 照片。Windows 和 Android 還沒測過。
+外掛直接向 Google 取得授權、檔案資訊和照片。登入資料由 Obsidian 的 SecretStorage 存在本機。目前不能從外掛上傳照片，也不能離線看 Drive 照片。Windows 和 Android 還沒測過。
 
 有問題歡迎到 [GitHub Issues](https://github.com/vizance/google-drive-image-viewer/issues) 告訴我你用的裝置、外掛版本，以及在哪一步遇到問題。請別貼私人連結、登入資料或配對資訊。
 
 ## 授權
 
-免費使用，採用 [MIT 授權](LICENSE)。外掛使用 Obsidian API 和 CodeMirror。
+免費使用，採用 [MIT 授權](LICENSE)。外掛使用 Obsidian API 和 CodeMirror。產生 QR Code 的 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 也採用 MIT 授權。
 
 Google Drive 是 Google LLC 的商標。這個外掛與 Google 和 Obsidian 官方無關。
