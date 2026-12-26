@@ -14,7 +14,6 @@
 
 .div-auth .div-auth-connection button { min-width: var(--div-auth-cancel-size, 0px); }
 
-/* At 520 px there is room for both columns (192 + 28 + 300). */
 .div-auth .div-auth-panel {
   width: 100%;
   min-width: 0;
@@ -24,7 +23,8 @@
 }
 .div-auth .div-auth-pair > .div-auth-panel {
   display: flex;
-  flex-flow: row wrap;
+  /* Below 520 px (192 + 28 + 300), wrap the QR and timer above the steps. */
+  flex-flow: row wrap-reverse;
   gap: 20px 28px;
   padding-top: 18px;
   border-top: 1px solid var(--background-modifier-border);
@@ -96,7 +96,8 @@
 .div-auth :is(.div-auth-hint, .div-auth-time) { margin-top: 4px; }
 .div-auth .div-auth-time { font-variant-numeric: tabular-nums; }
 .div-auth .div-auth-panel li > :is(button, textarea) { display: block; margin-top: 8px; white-space: normal; }
-.div-auth .div-auth-steps li { container-type: inline-size; }
+.div-auth .div-auth-steps li,
+.div-auth .div-auth-field { container-type: inline-size; }
 .div-auth .div-auth-key {
   display: block;
   background: transparent;

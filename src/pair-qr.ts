@@ -73,6 +73,7 @@ export class PairModal extends Modal {
     this.setTitle('Connect Google Drive?');
     this.contentEl.classList.add('div-auth');
     this.contentEl.createEl('p', { text: 'Only continue if you just scanned the QR code on your own Mac.' });
+    this.contentEl.createEl('p', { text: 'This device can view and download all files this account can access in Google Drive.' });
     const status = this.contentEl.createDiv({ cls: 'div-auth-status', attr: { role: 'status', 'aria-live': 'polite' } });
     new Setting(this.contentEl)
       .addButton(btn => btn.setButtonText('Connect').setCta().onClick(() => { void this.connect(btn.buttonEl, status); }))

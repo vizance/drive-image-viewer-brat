@@ -10,13 +10,17 @@ export type Exchange = (body: URLSearchParams) => Promise<{ status: number; data
 export class AuthError extends Error {}
 export class InvalidGrant extends AuthError {}
 /** Fixed text for the interface. Other errors can hold request details. */
-export function explain(error: unknown): string {
+export function explain(error: unknown, method?: 'manual'): string {
+  if (method === 'manual' && error instanceof AuthError && error.message === expired) {
+    return expiryReason + ' On your Mac, select Show new code. Copy the new encrypted data and enter the new code.';
+  }
   return error instanceof AuthError ? error.message : 'Could not connect. Check your internet connection and try again.';
 }
 const badConfig = 'Choose the JSON file for a Desktop app client from Google Cloud.';
 const authFailed = 'Sign-in failed. Check your internet connection and Google settings, then try again.';
 const badPair = 'The encrypted data or pairing code is incorrect. Copy the data again and check the code.';
-const expired = 'The pairing details expired or the device clocks differ. Show a new QR code on your Mac.';
+const expiryReason = 'The pairing details expired or the device clocks differ.';
+const expired = expiryReason + ' Show a new QR code on your Mac.';
 const missingCrypto = 'Encryption is unavailable. Update Obsidian and your operating system.';
 
 function record(v: unknown): v is Record<string, unknown> {

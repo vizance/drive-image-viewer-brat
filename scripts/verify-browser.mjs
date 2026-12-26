@@ -95,6 +95,18 @@ async function measure(p,label){
  });
  console.log(label,summary);
 }
+async function checkCode(p,code){
+ const groups=code.replace(/-/g,'').match(/.{4}/g);
+ assert.equal(groups.length,8);
+ const key=p.locator('.div-auth-key');
+ assert(await key.isVisible(),'The complete pairing code should be visible');
+ assert.equal(await key.textContent(),groups.slice(0,4).join('-')+'\n'+groups.slice(4).join('-'));
+ assert(await key.evaluate(el=>{
+  const rect=el.getBoundingClientRect();
+  return Math.abs(rect.height-2*parseFloat(getComputedStyle(el).lineHeight))<1
+   &&el.scrollWidth<=el.clientWidth&&rect.left>=0&&rect.right<=innerWidth;
+ }),'Pairing key does not fit on two lines');
+}
 async function checkSetup(browser,width,phone,label,modern){
  const s=await shell(browser,width,phone,false,modern), p=s.p;
  await p.evaluate(()=>qa.showTab());
@@ -104,6 +116,8 @@ async function checkSetup(browser,width,phone,label,modern){
  assert(await p.evaluate(()=>[...document.querySelectorAll('.div-auth button')].filter(b=>!b.hidden).every(b=>b.getBoundingClientRect().height>=44)));
  if(phone){
   assert.equal(await p.locator('#settings input').count(),0);
+  assert.equal(await p.locator('.div-auth-mobile li').first().innerText(),
+   "On your Mac, sign in to Google Drive in this plugin's settings, then select Show QR code");
   if(modern)await measure(p,label);
  }
  await settingsShot(p,label);
@@ -113,29 +127,45 @@ async function checkSetup(browser,width,phone,label,modern){
   await settingsShot(p,'manual-'+device);
   const encrypted=p.getByLabel('Encrypted data',{exact:true}),key=p.getByLabel('Pairing code',{exact:true});
   if(width<=400)assert(await p.locator('.div-auth input').evaluateAll(all=>all.length===2&&all.every(el=>el.getBoundingClientRect().width>=el.closest('.setting-item').clientWidth-80)));
+  const sample='0123456789ABCDEFFEDCBA9876543210';
+  const shown=p.locator('.div-auth-key');
   await encrypted.fill('synthetic');
-  await key.fill('ABCD');
+  await key.fill(sample);
+  assert.equal(await shown.count(),0);
   const eye=action(p,'Show code');
   assert(await eye.locator('svg').isVisible());
   const icon=await eye.boundingBox(),field=await key.boundingBox();
   assert(icon.x>=field.x&&icon.x+icon.width<=field.x+field.width+1);
   await eye.tap();
   assert.equal(await key.getAttribute('type'),'text');
+  await checkCode(p,sample);
   await settingsShot(p,'revealed-code-'+device);
   await action(p,'Hide code').tap();
   assert.equal(await key.getAttribute('type'),'password');
+  assert.equal(await shown.count(),0);
+  await eye.tap();
+  await checkCode(p,sample);
   await action(p,scan).tap();
   assert.equal(await p.locator('#settings input').count(),0);
+  assert.equal(await shown.count(),0);
   await action(p,manual).tap();
   assert.equal(await key.inputValue()+await encrypted.inputValue(),'');
   await action(p,'Connect').tap();
-  await p.locator('.div-auth-error').waitFor();
+  const error=p.locator('.div-auth-error');
+  await error.waitFor();
+  assert.match(await error.innerText(),/Enter both the encrypted data and the pairing code/);
   await settingsShot(p,'missing-code-'+device);
   await encrypted.fill('synthetic');
-  await key.fill('ABCD');
+  await key.fill(sample);
+  assert(!await error.isVisible(),'Missing-field warning survived a correction');
+  assert.equal(await p.evaluate(()=>qa.traffic.length),0);
+  await eye.tap();
+  await checkCode(p,sample);
   await action(p,'Connect').tap();
   await p.getByText(/encrypted data or pairing code is incorrect/).waitFor();
   assert.equal(await key.inputValue()+await encrypted.inputValue(),'');
+  assert.equal(await key.getAttribute('type'),'password');
+  assert.equal(await shown.count(),0);
   await settingsShot(p,'wrong-code-'+device);
  }
  await p.getByLabel('Image size in notes').selectOption('Large');
@@ -442,6 +472,63 @@ async function checkDisconnect(p,kind){
  await button.click();
  assert(!await connected());
 }
+async function checkQrLayout(p,short=false){
+ const panel=p.locator('.div-auth-pair .div-auth-panel');
+ const [outer,steps,qr,time]=await Promise.all([panel,panel.locator('.div-auth-steps'),
+  p.getByLabel('Pairing QR code'),panel.locator('.div-auth-time')].map(el=>el.boundingBox()));
+ assert(Math.abs(qr.width-qr.height)<1&&qr.width>=Math.min(280,outer.width),'QR must fill the available square');
+ assert(time.y>=qr.y+qr.height-1&&time.y<=qr.y+qr.height+16,'Timer must be just below the QR code');
+ if(outer.width>=520)assert(steps.x+steps.width<=qr.x,'Steps must be on the left');
+ else assert(time.y+time.height<=steps.y,'QR and timer must be above the steps');
+ assert(await noOverflow(p));
+ if(short){
+  const {width,height}=p.viewportSize();
+  for(const rect of [qr,time]){
+   assert(rect.x>=0&&rect.x+rect.width<=width&&rect.y>=0&&rect.y+rect.height<=height,
+    'Opening the QR code clipped it or its timer: '+JSON.stringify(rect));
+  }
+ }
+}
+async function checkShortWindow(browser,theme,modern){
+ const s=await shell(browser,540,false,true,modern),p=s.p;
+ await p.setViewportSize({width:540,height:600});
+ await p.clock.install();
+ await p.evaluate(theme=>{
+  document.documentElement.className='theme-'+theme;
+  qa.showTab();
+ },theme);
+ const show=action(p,'Show QR code'),canvas=p.getByLabel('Pairing QR code');
+ async function open(button,state){
+  // Leave the button visible near the top while the rest of the panel is scrolled away.
+  // Use a pointer coordinate so Playwright cannot centre the target on its own.
+  if(state!=='open'){
+   await button.evaluate(el=>scrollBy(0,el.getBoundingClientRect().top-12));
+   assert(await p.evaluate(()=>scrollY>0));
+  }
+  const box=await button.boundingBox();
+  assert(box.y>=0&&box.y+box.height<=600);
+  await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  await canvas.waitFor();
+  // Check the untouched viewport first. A locator screenshot scrolls its target into view.
+  await checkQrLayout(p,true);
+  if(state==='open'){
+   const warning=btn(p,'Anyone who scans this code can view your Google Drive. Keep it private.');
+   assert(await warning.isVisible());
+   const notice=await warning.boundingBox();
+   assert(notice.y>=0&&notice.y+notice.height<=(await canvas.boundingBox()).y,
+    'The privacy warning must be visible above the QR code');
+  }
+  if(shots)await p.screenshot({path:shots+'/short-'+state+'-'+theme+'.png',animations:'disabled'});
+ }
+ await open(show,'open');
+ await p.clock.fastForward(120000);
+ await p.getByText('The code is hidden',{exact:true}).waitFor();
+ assert(await show.evaluate(el=>el===document.activeElement),'Lost focus when the QR code timed out');
+ await open(show,'renew');
+ await action(p,manual).click();
+ await open(action(p,scan),'return');
+ await s.close();
+}
 async function checkScan(maker,scanner,width,modern,kind){
  const phone=kind==='mac'?'phone':kind==='narrow'?'small-phone':kind;
  const desktop=kind==='mac'?kind:'mac-'+width;
@@ -457,21 +544,19 @@ async function checkScan(maker,scanner,width,modern,kind){
  const canvas=a.getByLabel('Pairing QR code'),steps=action(a,manual);
  await canvas.waitFor();
  await measure(a,'pair-'+desktop);
- const qr=await canvas.boundingBox(),text=await steps.boundingBox();
+ const qr=await canvas.boundingBox();
+ await checkQrLayout(a);
  if(kind==='mac'){
   const panel=a.locator('.div-auth-pair .div-auth-panel');
   const padding=(await a.locator('main').boundingBox()).width-(await panel.boundingBox()).width;
   for(const edge of [520,519]){
    await a.setViewportSize({width:edge+padding,height:880});
    assert.equal((await panel.boundingBox()).width,edge);
-   const left=await steps.boundingBox(),right=await canvas.boundingBox();
-   assert(edge===520?left.x+left.width<=right.x:left.y+left.height<=right.y);
+   await checkQrLayout(a);
   }
   await a.setViewportSize({width,height:880});
  }
  assert(qr.width>=(width>=352?280:240));
- if(width>=768)assert(text.x+text.width<=qr.x);
- else assert(text.y+text.height<=qr.y);
  await settingsShot(a,'pair-'+desktop);
  const link=await readQr(a,canvas);
  assert(link?.startsWith('obsidian://drive-image-viewer?v=1&p=DIV1.'),'The QR code on screen cannot be read');
@@ -480,6 +565,9 @@ async function checkScan(maker,scanner,width,modern,kind){
  await a.evaluate(()=>document.documentElement.className='theme-light');
  // Cancel first, then connect.
  await b.evaluate(link=>qa.scan(link),link);
+ const confirmation=await b.locator('.modal').innerText();
+ assert.match(confirmation,/Only continue if you just scanned the QR code on your own Mac\./);
+ assert.match(confirmation,/This device can view and download all files this account can access in Google Drive\./);
  await btn(b,'Cancel').click();
  assert.deepEqual(await b.evaluate(()=>[qa.traffic.length,qa.secretMap.size,qa.saved.length]),[0,0,0]);
  await b.evaluate(link=>qa.scan(link),link);
@@ -505,10 +593,16 @@ async function checkScan(maker,scanner,width,modern,kind){
  assert(fresh&&fresh!==link);
  await steps.click();
  assert.equal(await canvas.count(),0);
- assert(await a.locator('.div-auth-key').evaluate(el=>Math.abs(el.getBoundingClientRect().height-2*parseFloat(getComputedStyle(el).lineHeight))<1),'Pairing key does not fit on two lines');
+ const details=new URL(fresh).searchParams;
+ await checkCode(a,details.get('c'));
  await settingsShot(a,'manual-'+desktop);
  const copy=action(a,'Copy encrypted data');
  assert.equal(await a.locator('textarea').count(),0);
+ await copy.click();
+ assert.equal(await a.evaluate(()=>window.lastCopy),details.get('p'));
+ assert.match(await a.locator('.div-auth-panel .div-auth-status').innerText(),
+  /Copied\..*iPhone or iPad.*plugin's settings.*Can't scan\? Use a code instead.*paste the encrypted data/);
+ await settingsShot(a,'copy-success-'+desktop);
  await a.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('Offline clipboard')}});
  await copy.click();
  const fallback=a.locator('textarea');
@@ -543,6 +637,9 @@ async function checkScan(maker,scanner,width,modern,kind){
  await b.clock.setFixedTime(new Date(Date.now()+660000));
  await submit();
  await b.getByText(/pairing details expired/).waitFor();
+ const expiry=await b.locator('.div-auth-error').innerText();
+ assert.match(expiry,/Show new code.*Copy the new encrypted data and enter the new code/);
+ assert.doesNotMatch(expiry,/QR|scan/i);
  await settingsShot(b,'expired-'+phone);
  assert(!await b.evaluate(()=>[...qa.secretMap.values()].some(Boolean)));
  assert.deepEqual([...mac.said,...device.said],[]);
@@ -616,6 +713,8 @@ async function checkMedia(browser,phone){
 const results=[];
 const chromium=await pw.chromium.launch({headless:true}),webkit=await pw.webkit.launch({headless:true});
 try{
+ await checkShortWindow(chromium,'light',false);
+ await checkShortWindow(chromium,'dark',true);
  for(const [kind,b,w,m] of [['mac',chromium,1050,false],['tablet',webkit,768,true],['phone',webkit,375,true]]){
    await checkSetup(b,w,m,'setup-'+kind,false);
    await checkSetup(b,w,m,'setup-modern-'+kind,true);

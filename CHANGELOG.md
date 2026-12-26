@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-**Pair by scanning.** On your Mac, select **Show QR code** and scan it with the Camera app on your iPhone or iPad. Your device asks before it connects. The manual method is still available under **Can't scan? Use a code instead**.
+**Pair by scanning.** On your Mac, select **Show QR code** and scan it with the Camera app on your iPhone or iPad. In narrow windows the QR code appears above the steps. Before you connect, Obsidian explains which files the device can access. Under **Can't scan? Use a code instead**, tap the eye to compare the two lines of the code with your Mac.
 
 Anyone who captures the QR code can view your Google Drive, so it stays hidden until you ask for it and disappears after 2 minutes. **Disconnect** now asks for confirmation, so an accidental press will not disconnect your device.
 

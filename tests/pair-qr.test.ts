@@ -200,6 +200,38 @@ describe.each(['1.11.4', '1.13.0'])('QR code on the Mac, Obsidian %s', version =
     expect(await unseal(pair.packet, pair.code)).toEqual(demo);
   });
 
+  it('puts the privacy warning once above the visible and hidden QR, restoring the usual descriptions on exit', async () => {
+    vi.useFakeTimers();
+    const page = await pairing();
+    const row = page.row(title)!;
+    const warning = 'Anyone who scans this code can view your Google Drive. Keep it private.';
+    const summary = 'Show the same photos on another device, even when this Mac is off.';
+    const description = () => row.querySelector('.setting-item-description')!.textContent;
+    const checkWarning = () => {
+      expect(description()).toBe(warning);
+      expect(row.textContent!.split(warning)).toHaveLength(2);
+    };
+    checkWarning();
+    await vi.advanceTimersByTimeAsync(QR_VISIBLE);
+    checkWarning();
+    page.click(manual);
+    await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
+    expect(description()).toBe(summary);
+    expect(row.textContent).not.toContain(warning);
+    page.click('Done');
+    expect(description()).toBe(summary + ' Do not show the code while sharing or recording your screen.');
+  });
+
+  it.each([manual, 'Done', 'Disconnect'])('returns focus only from replaced pairing controls on timeout: %s', async label => {
+    vi.useFakeTimers();
+    const page = await pairing();
+    const focused = page.find(label)!;
+    focused.focus();
+    expect(document.activeElement).toBe(focused);
+    await vi.advanceTimersByTimeAsync(QR_VISIBLE);
+    expect(document.activeElement).toBe(label === 'Disconnect' ? focused : page.find('Show QR code'));
+  });
+
   it('counts down every second without a live announcement', async () => {
     vi.useFakeTimers();
     const page = await pairing();
@@ -228,6 +260,8 @@ describe.each(['1.11.4', '1.13.0'])('QR code on the Mac, Obsidian %s', version =
     expect([canvas.width, canvas.height]).toEqual([0, 0]);
     expect(page.root.textContent).toContain('The code is hidden');
     expect(page.root.querySelector('.div-auth-hidden')!.contains(page.find('Show QR code')!)).toBe(true);
+    expect(document.activeElement).toBe(page.find('Show QR code'));
+    await vi.advanceTimersByTimeAsync(1); // jsdom queues selectionchange when focus moves during the timeout.
     expect(vi.getTimerCount()).toBe(0);
     page.click('Show QR code');
     await vi.waitFor(() => expect(page.canvas()).not.toBeNull());
@@ -324,12 +358,14 @@ describe('scanned link on a phone or tablet', () => {
     expect(page.saveData).not.toHaveBeenCalled();
   };
 
-  it('asks first, then connects', async () => {
+  it.each(['1.11.4', '1.13.0'])('explains Drive access before connecting on Obsidian %s', async version => {
+    ui.version = version;
     const page = device();
     page.controller.receive(await params());
     const modal = page.modal()!;
     expect(modal.querySelector('.modal-title')!.textContent).toBe('Connect Google Drive?');
     expect(modal.querySelector('p')!.textContent).toBe('Only continue if you just scanned the QR code on your own Mac.');
+    expect(modal.textContent).toContain('This device can view and download all files this account can access in Google Drive.');
     expect([...modal.querySelectorAll('button')].map(el => el.textContent)).toEqual(['Connect', 'Cancel']);
     await settle();
     untouched(page);
@@ -397,7 +433,8 @@ describe('scanned link on a phone or tablet', () => {
     untouched(page);
   });
 
-  it('explains an expired link inside the dialog and stores nothing', async () => {
+  it.each(['1.11.4', '1.13.0'])('explains an expired scan inside the dialog and stores nothing on Obsidian %s', async version => {
+    ui.version = version;
     const page = device();
     page.controller.receive(await params(Date.now() - PAIR_TTL - 1000));
     page.click('Connect');

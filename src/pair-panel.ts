@@ -109,10 +109,15 @@ function countdown(parent: HTMLElement, signal: AbortSignal, end: number, format
   tick();
 }
 
+function formatKey(code: string) {
+  const hex = code.replace(/[\s-]/g, '');
+  if (!/^[a-fA-F0-9]{32}$/.test(hex)) return '';
+  const groups = hex.toUpperCase().match(/.{4}/g)!;
+  return groups.slice(0, 4).join('-') + '\n' + groups.slice(4).join('-');
+}
+
 function showKey(parent: HTMLElement, code: string, signal: AbortSignal) {
-  const groups = code.replace(/-/g, '').match(/.{4}/g)!;
-  const key = parent.createEl('code', { cls: 'div-auth-key',
-    text: groups.slice(0, 4).join('-') + '\n' + groups.slice(4).join('-') });
+  const key = parent.createEl('code', { cls: 'div-auth-key', text: formatKey(code) });
   signal.addEventListener('abort', () => { key.textContent = ''; }, { once: true });
 }
 
@@ -126,7 +131,7 @@ function copyButton(parent: HTMLElement, details: Details, signal: AbortSignal) 
     try {
       await navigator.clipboard.writeText(details.packet);
       if (signal.aborted) return;
-      say('Copied. Paste it into Encrypted data on your iPhone or iPad.');
+      say("Copied. On your iPhone or iPad, open this plugin's settings, select " + useCode + ', then paste the encrypted data.');
       if (field) { field.value = ''; field.remove(); field = undefined; }
     } catch {
       if (signal.aborted || Date.now() >= details.expires) return;
@@ -181,9 +186,9 @@ export function desktopPairing(row: Setting, state: LocalSession) {
     return prepare(row.controlEl, 'Show QR code', signal);
   }
 
-  function expand() {
+  function expand(description = pairSummary) {
     const signal = page.next();
-    row.setDesc(pairSummary);
+    row.setDesc(description);
     row.controlEl.replaceChildren();
     say('');
     button(row.controlEl, 'Done', () => idle().focus());
@@ -196,7 +201,9 @@ export function desktopPairing(row: Setting, state: LocalSession) {
   }
 
   function scan(pair?: Details, link?: string) {
-    const signal = expand();
+    const focused = body.ownerDocument.activeElement;
+    const restoreFocus = body.contains(focused) || row.controlEl.contains(focused);
+    const signal = expand('Anyone who scans this code can view your Google Drive. Keep it private.');
     const steps = body.createDiv('div-auth-steps');
     heading(steps, 'Scan to connect', !!pair);
     const list = steps.createEl('ol');
@@ -205,13 +212,13 @@ export function desktopPairing(row: Setting, state: LocalSession) {
     open.append(' app on your iPhone or iPad');
     list.createEl('li', { text: 'Point it at the code and tap the link' });
     list.createEl('li', { text: 'In Obsidian, select ' }).createEl('strong', { text: 'Connect' });
-    steps.createDiv({ cls: 'div-auth-hint', text: 'Anyone who scans this code can view your Google Drive. Keep it private.' });
     const side = body.createDiv('div-auth-side');
     if (!pair || !link) {
       prepare(steps, useCode, signal, true, 'div-auth-link');
       const hidden = side.createDiv('div-auth-hidden');
       hidden.createDiv({ text: 'The code is hidden' });
-      prepare(hidden, 'Show QR code', signal);
+      const renew = prepare(hidden, 'Show QR code', signal);
+      if (restoreFocus) renew.focus({ preventScroll: true });
       return;
     }
     button(steps, useCode, () => { if (!signal.aborted) showManual(pair, true); }, 'div-auth-link');
@@ -224,6 +231,7 @@ export function desktopPairing(row: Setting, state: LocalSession) {
       return;
     }
     countdown(side, signal, Math.min(pair.expires, Date.now() + QR_VISIBLE), time => 'Hides in ' + time, () => scan());
+    if (!signal.aborted) side.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
   function showManual(pair: Details, canScan: boolean) {
@@ -264,7 +272,8 @@ export function mobilePairing(row: Setting, state: LocalSession) {
     const signal = page.next();
     row.setName('Connect with your Mac');
     const list = body.createEl('ol');
-    list.createEl('li', { text: "On your Mac, open this plugin's settings and select " }).createEl('strong', { text: 'Show QR code' });
+    list.createEl('li', { text: "On your Mac, sign in to Google Drive in this plugin's settings, then select " })
+      .createEl('strong', { text: 'Show QR code' });
     const scan = list.createEl('li', { text: 'Scan it with the ' });
     scan.createEl('strong', { text: 'Camera' });
     scan.append(' app on this device');
@@ -284,8 +293,21 @@ export function mobilePairing(row: Setting, state: LocalSession) {
     const box = second.createDiv('div-auth-field');
     const code = password(box, 'Pairing code', 128);
     const toggle = button(box, '', () => reveal(code.type === 'password'), 'div-auth-eye');
+    let check: HTMLElement | undefined;
+    function updateCheck() {
+      const text = code.type === 'text' ? formatKey(code.value) : '';
+      if (text) {
+        check ??= box.createEl('code', { cls: 'div-auth-key' });
+        check.textContent = text;
+      } else if (check) {
+        check.textContent = '';
+        check.remove();
+        check = undefined;
+      }
+    }
     function reveal(visible: boolean) {
       code.type = visible ? 'text' : 'password';
+      updateCheck();
       toggle.setAttribute('aria-label', visible ? 'Hide code' : 'Show code');
       toggle.setAttribute('aria-pressed', String(visible));
       setIcon(toggle, visible ? 'eye-off' : 'eye');
@@ -297,6 +319,15 @@ export function mobilePairing(row: Setting, state: LocalSession) {
     }
     signal.addEventListener('abort', clear, { once: true });
     const say = status(body);
+    let missing = false;
+    function edited() {
+      if (missing && packet.value.trim() && code.value.trim()) {
+        missing = false;
+        say('');
+      }
+    }
+    packet.oninput = edited;
+    code.oninput = () => { updateCheck(); edited(); };
     const submit = button(body, 'Connect', () => { void link(); }, 'mod-cta');
     button(body, scanInstead, () => { if (!signal.aborted) instructions().focus(); }, 'div-auth-link');
     code.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
@@ -306,13 +337,14 @@ export function mobilePairing(row: Setting, state: LocalSession) {
       const encrypted = packet.value;
       const key = code.value;
       clear();
-      if (!encrypted.trim() || !key.trim()) { say('Enter both the encrypted data and the pairing code.', true); return; }
+      missing = !encrypted.trim() || !key.trim();
+      if (missing) { say('Enter both the encrypted data and the pairing code.', true); return; }
       packet.disabled = code.disabled = toggle.disabled = submit.disabled = true;
       say('Checking access with Google…');
       try {
         await state.link(encrypted, key, signal);
       } catch (error) {
-        if (!signal.aborted) say(explain(error), true);
+        if (!signal.aborted) say(explain(error, 'manual'), true);
       } finally {
         packet.disabled = code.disabled = toggle.disabled = submit.disabled = false;
       }

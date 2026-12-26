@@ -263,6 +263,14 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     page.click(manual);
     return page;
   }
+  function type(field: HTMLInputElement, value: string) {
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const compactCode = 'aaaabbbbccccddddeeeeffff00001111';
+  const displayedCode = 'AAAA-BBBB-CCCC-DDDD\nEEEE-FFFF-0000-1111';
+  const missing = 'Enter both the encrypted data and the pairing code.';
+  const copiedHint = "Copied. On your iPhone or iPad, open this plugin's settings, select Can't scan? Use a code instead, then paste the encrypted data.";
   it('lists connected desktop actions as rows', () => {
     const page = open(true);
     expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Image size in notes', 'Try the demo']);
@@ -278,7 +286,7 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(first.text).toBe('Not connected');
     expect(first.buttons).toEqual([manual]);
     const steps = [
-      "On your Mac, open this plugin's settings and select Show QR code",
+      "On your Mac, sign in to Google Drive in this plugin's settings, then select Show QR code",
       'Scan it with the Camera app on this device',
       'Tap the link, then select Connect',
       'This plugin can view every file in your Google Drive. Connect only your own devices.',
@@ -319,10 +327,46 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(field.type).toBe('password');
     expect(page.find('Show code')!.getAttribute('aria-pressed')).toBe('false');
   });
+  it('shows all eight groups only on request, updates edits and wipes the visible copy on hide', () => {
+    const page = enterCode();
+    const field = page.field('Pairing code');
+    type(field, compactCode);
+    expect(page.root.textContent).not.toContain(displayedCode);
+    page.click('Show code');
+    const preview = () => field.closest('.div-auth-field')!.querySelector('.div-auth-key');
+    expect(preview()?.textContent).toBe(displayedCode);
+    type(field, compactCode.slice(0, -1));
+    expect(page.root.textContent).not.toContain(displayedCode);
+    type(field, compactCode.slice(0, -1) + '2');
+    const visible = preview()!;
+    expect(visible.textContent).toBe(displayedCode.slice(0, -1) + '2');
+    page.click('Hide code');
+    expect(visible.textContent).toBe('');
+    expect(field.type).toBe('password');
+    expect(field.value).toBe(compactCode.slice(0, -1) + '2');
+    expect(page.root.textContent).not.toContain('AAAA-BBBB-CCCC-DDDD');
+  });
+  it.each(['Encrypted data', 'Pairing code'])('clears the missing-field error when %s is filled last', last => {
+    const page = enterCode();
+    const link = vi.spyOn(LocalSession.prototype, 'link');
+    page.click('Connect');
+    expect(page.status().textContent).toBe(missing);
+    const other = last === 'Encrypted data' ? 'Pairing code' : 'Encrypted data';
+    type(page.field(other), 'example');
+    type(page.field(last), ' ');
+    expect(page.status().textContent).toBe(missing);
+    type(page.field(last), 'example');
+    expect(page.status().textContent).toBe('');
+    expect(page.root.querySelector('.div-auth-error')).toBeNull();
+    expect(page.find('Connect')!.disabled).toBe(false);
+    expect(link).not.toHaveBeenCalled();
+    expect(ui.request).not.toHaveBeenCalled();
+    expect(page.saved.size).toBe(0);
+  });
   it.each([
-    ['empty', 'Enter both the encrypted data and the pairing code.'],
+    ['empty', missing],
     ['wrong', 'The encrypted data or pairing code is incorrect.'],
-    ['expired', 'The pairing details expired or the device clocks differ.'],
+    ['expired', 'The pairing details expired or the device clocks differ. On your Mac, select Show new code. Copy the new encrypted data and enter the new code.'],
     ['rejected', 'Google access has expired or been revoked.'],
   ])('explains %s details in the manual card and leaves empty fields ready for retry', async (reason, message) => {
     const page = enterCode();
@@ -335,6 +379,7 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     page.click('Connect');
     expect([data.value, code.value]).toEqual(['', '']);
     await vi.waitFor(() => expect(page.rows()[0].el.querySelector('.div-auth-error')?.textContent).toContain(message));
+    if (reason === 'expired') expect(page.status().textContent).not.toContain('QR code');
     expect(page.field('Encrypted data').value).toBe('');
     expect(page.field('Pairing code').value).toBe('');
     expect(page.field('Pairing code').type).toBe('password');
@@ -347,8 +392,12 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     const transfer = await seal(demo);
     const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
     data.value = transfer.packet;
-    code.value = transfer.code;
+    type(code, transfer.code);
+    page.click('Show code');
+    const visible = page.root.querySelector('.div-auth-key')!;
+    expect(visible?.textContent?.replace('\n', '-')).toBe(transfer.code);
     page.click('Connect');
+    expect(visible.textContent).toBe('');
     expect([data.value, code.value]).toEqual(['', '']);
     expect(page.status().textContent).toBe('Checking access with Google…');
     await vi.waitFor(() => expect(page.rows()[0].text).toBe('Connected on this device.'));
@@ -359,8 +408,10 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     const page = enterCode();
     const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
     data.value = 'typed';
-    code.value = 'private';
+    type(code, compactCode);
     page.click('Show code');
+    const visible = page.root.querySelector('.div-auth-key')!;
+    expect(visible?.textContent).toBe(displayedCode);
     if (way === 'switch') page.click(scan);
     else if (way === 'pagehide') {
       page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
@@ -373,6 +424,8 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
       page.tab.open();
     }
     expect([data.value, code.value]).toEqual(['', '']);
+    expect(visible.textContent).toBe('');
+    expect(page.root.textContent).not.toContain(displayedCode);
     expect(page.root.querySelector('input')).toBeNull();
     page.click(manual);
     expect(page.field('Pairing code').type).toBe('password');
@@ -443,7 +496,7 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(code.split('\n')).toHaveLength(2);
     for (const line of code.split('\n')) expect(line).toMatch(/^[A-F0-9]{4}(-[A-F0-9]{4}){3}$/);
     expect(await unseal(packet, code)).toEqual(demo);
-    expect(panel.textContent).toContain('Copied. Paste it into Encrypted data on your iPhone or iPad.');
+    expect(panel.textContent).toContain(copiedHint);
     expect(page.root.querySelector('textarea')).toBeNull();
     page.click('Done');
     expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
@@ -492,7 +545,7 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(copied.mock.calls[1][0]).toBe(copied.mock.calls[0][0]);
     expect(field.value).toBe('');
     expect(page.root.querySelector('textarea')).toBeNull();
-    expect(page.root.textContent).toContain('Copied.');
+    expect(page.root.textContent).toContain(copiedHint);
   });
   it('ignores a late copy failure when the panel has closed', async () => {
     let reject!: (reason: Error) => void;

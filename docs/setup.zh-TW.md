@@ -59,7 +59,7 @@ iPhone 或 iPad 已啟用 BRAT 的話，也可以用該裝置掃描 Mac 上的[�
 1. 在 iPhone 或 iPad 的 Obsidian 開啟要使用外掛的筆記庫
 2. 在 Mac 開啟 **Settings → Google Drive Image Viewer**，按 [**Show QR code**](images/pair-mac.png)
 3. 在 iPhone 或 iPad 開啟「相機」對準 QR Code，點一下出現的連結來開啟 Obsidian
-4. 確認掃描的是自己 Mac 上的 QR Code，再按 [**Connect**](images/confirm-phone.png)
+4. 連線後，這台裝置可以檢視和下載這個帳號有權存取的所有 Google Drive 檔案。確認掃描的是自己 Mac 上的 QR Code，再按 [**Connect**](images/confirm-phone.png)
 5. 看到 **Connected to Google Drive.** 後，在 Mac 按 **Done**
 
 QR Code 會在 2 分鐘後消失。再次按 **Show QR code** 就能產生新的 QR Code。
@@ -77,11 +77,11 @@ QR Code 會在 2 分鐘後消失。再次按 **Show QR code** 就能產生新的
 4. 透過通用剪貼簿貼上加密資料，再輸入 Mac 顯示的配對碼並在 10 分鐘內按 **Connect**
 5. iPhone 或 iPad 出現 **Connected on this device.** 後，在 Mac 按 **Done**
 
-想核對輸入的配對碼，點欄位右邊的眼睛就能看到，再點一下就會藏起來。
+輸完 32 個字元，點欄位右邊的眼睛，配對碼就會分成兩行，方便你跟 Mac 上的配對碼逐行核對。再點一下就會藏起來。
 
 如果複製失敗，按 **Command + C** 複製已選取的文字。畫面上有 **Scan a QR code instead** 的話，按一下就能改回掃描。
 
-如果配對碼過期，請在 Mac 按 **Show new code**，再使用新顯示的資料。
+如果配對碼過期，請在 Mac 按 **Show new code**，重新複製並貼上新的加密資料，再輸入新的配對碼。
 
 請勿把配對碼和加密資料一起儲存或傳送。
 

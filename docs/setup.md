@@ -59,7 +59,7 @@ Follow [Google’s desktop OAuth instructions](https://developers.google.com/wor
 1. On the iPhone or iPad, open the vault where you use the plugin
 2. On the Mac, open **Settings → Google Drive Image Viewer** and select [**Show QR code**](images/pair-mac.png)
 3. On the iPhone or iPad, open the Camera app, point it at the code and tap the link to open Obsidian
-4. Check that you scanned the code on your own Mac, then select [**Connect**](images/confirm-phone.png)
+4. This device will be able to view and download all files the account can access in Google Drive. If you scanned the code on your own Mac, select [**Connect**](images/confirm-phone.png)
 5. When you see **Connected to Google Drive.**, select **Done** on the Mac
 
 The QR code disappears after 2 minutes. Select **Show QR code** again to create a new one.
@@ -77,11 +77,11 @@ If the camera can’t read the QR code, use the steps below. If your Mac already
 4. Use Universal Clipboard to paste the encrypted data, then type the code shown on the Mac and select **Connect** within 10 minutes
 5. When the iPhone or iPad shows **Connected on this device.**, select **Done** on the Mac
 
-Tap the eye beside the pairing code to check what you typed. Tap it again to hide the code.
+Once you’ve entered all 32 characters, tap the eye beside the pairing code. Compare the two lines with the code on your Mac. Tap it again to hide the code.
 
 If copying fails, press **Command + C** to copy the selected text. To return to the camera instructions, choose **Scan a QR code instead** when available.
 
-If the code expires, select **Show new code** on the Mac and use the new details.
+If the code expires, select **Show new code** on the Mac. Copy and paste the new encrypted data and enter the new pairing code.
 
 Do not store or send the pairing code and encrypted data together.
 
