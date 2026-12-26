@@ -118,6 +118,10 @@ export class Modal {
   close() { this.modalEl.remove(); this.onClose(); }
 }
 export class Notice { constructor(text: string) { ui.notices.push(text); } }
+export function setIcon(el: HTMLElement, icon: string) {
+  el.replaceChildren();
+  el.createSvg('svg', { attr: { 'data-icon': icon } });
+}
 export const Platform = ui.platform;
 export const requestUrl = ui.request;
 export function requireApiVersion(wanted: string) {

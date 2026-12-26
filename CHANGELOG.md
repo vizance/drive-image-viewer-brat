@@ -2,9 +2,9 @@
 
 ## 1.1.0
 
-**Pair by scanning.** Pairing meant copying a long block of encrypted data between devices and typing a 32-character code. You can now select **Start pairing → Show QR code** on your Mac and scan it with the Camera app on your iPhone or iPad. Your device asks before it connects. The manual method is still there under **Pair without scanning**.
+**Pair by scanning.** On your Mac, select **Show QR code** and scan it with the Camera app on your iPhone or iPad. Your device asks before it connects. The manual method is still available under **Can't scan? Use a code instead**.
 
-Anyone who captures the QR code can view your Google Drive, so it stays hidden until you ask for it and disappears after 2 minutes.
+Anyone who captures the QR code can view your Google Drive, so it stays hidden until you ask for it and disappears after 2 minutes. **Disconnect** now asks for confirmation, so an accidental press will not disconnect your device.
 
 **Larger photos.** Receipts and screenshots were hard to read at a fixed height of 196 px. **Image size in notes** now offers Small, Medium and Large. Small is the size you have today.
 
@@ -16,9 +16,9 @@ The plugin ID, Google permissions and minimum Obsidian version (1.11.4) are unch
 
 ---
 
-**掃描就能配對。** 以前配對要在兩台裝置之間複製一大段加密資料，再手動輸入 32 個字元的配對碼。現在在 Mac 按 **Start pairing → Show QR code**，用 iPhone 或 iPad 的相機掃描就可以。裝置會先問過你才連線。原本的手動方法收在 **Pair without scanning** 裡。
+**掃描就能配對。** 在 Mac 按 **Show QR code**，再用 iPhone 或 iPad 的相機掃描。裝置會先問過你才連線。原本的手動方法收在 **Can't scan? Use a code instead** 裡。
 
-拍到 QR Code 的人就能看你的 Google Drive，所以它平常是隱藏的，顯示後 2 分鐘會自動消失。
+拍到 QR Code 的人就能看你的 Google Drive，所以它平常是隱藏的，顯示後 2 分鐘會自動消失。現在按 **Disconnect** 會先要求確認，避免誤按就解除連線。
 
 **照片可以放大一點。** 原本照片高度固定在 196 px，收據和截圖不容易看清楚。現在可以在 **Image size in notes** 選 Small、Medium 或 Large。Small 就是目前的大小。
 

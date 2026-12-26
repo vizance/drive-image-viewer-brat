@@ -8,7 +8,7 @@ Run `npm ci --ignore-scripts`, `npm run lint`, `npm run build`, and `npm test` w
 
 Two rules differ from the package defaults:
 
-- `obsidianmd/ui/sentence-case` also knows iPhone, iPad, Mac, Google Account, Google Cloud, OAuth and QR. With its default list, the rule asks for “iphone” and “mac”. The Obsidian directory may run it with the defaults and report these names again. In 1.1.0 that means seven warnings: “Google Account”, “Show QR code”, “Hide QR code”, “Pairing QR code”, two descriptions with “iPhone or iPad” and one sentence with “Mac”. They are product names and an acronym, so the capitals are correct. Leave them
+- `obsidianmd/ui/sentence-case` also knows iPhone, iPad, Mac, Google Account, Google Cloud, OAuth and QR. With its default list, the rule asks for “iphone” and “mac”. The Obsidian directory may run it with the defaults and report these names again. Keep the spelling of product names and acronyms
 - `no-restricted-syntax` reports every `createElement` call. The packaged rule only sees calls on the global `document`, while the directory review lists calls on any document
 
 ## Third-party code
@@ -29,7 +29,7 @@ The 8 MB image limit is checked after a response has arrived. Obsidian's `reques
 
 有兩條規則和套件預設值不同：
 
-- `obsidianmd/ui/sentence-case` 多認得 iPhone、iPad、Mac、Google Account、Google Cloud、OAuth 和 QR。預設清單沒有這些名稱，會要求改成「iphone」和「mac」。Obsidian 官方審查可能使用預設值，再次列出這些名稱。以 1.1.0 來說會有 7 個警告：「Google Account」「Show QR code」「Hide QR code」「Pairing QR code」、兩段含「iPhone or iPad」的說明，以及一句含「Mac」的提示。這些是產品名稱和縮寫，現在的大小寫是正確的，請維持原樣
+- `obsidianmd/ui/sentence-case` 多認得 iPhone、iPad、Mac、Google Account、Google Cloud、OAuth 和 QR。預設清單沒有這些名稱，會要求改成「iphone」和「mac」。Obsidian 官方審查可能使用預設值，再次列出這些名稱。請保留產品名稱和縮寫的大小寫
 - `no-restricted-syntax` 會抓出所有 `createElement` 呼叫。套件的規則只看得到全域 `document`，官方審查則會列出任何 document 上的呼叫
 
 ## 第三方程式碼

@@ -34,6 +34,8 @@ export function drawQr(parent: HTMLElement, text: string): HTMLCanvasElement {
   const total = count + 2 * QUIET_ZONE;
   const cell = Math.max(3, Math.ceil(320 / total));
   const canvas = parent.createEl('canvas', { cls: 'div-auth-qr', attr: { role: 'img', 'aria-label': 'Pairing QR code' } });
+  // Align the rendered modules to whole pixels when space allows (see auth.css).
+  canvas.setCssProps({ '--div-qr-unit': total + 'px' });
   canvas.width = canvas.height = total * cell;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is unavailable.');

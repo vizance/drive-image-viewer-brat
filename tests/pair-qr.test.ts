@@ -6,6 +6,7 @@ import type { Plugin } from 'obsidian';
 import { AuthController } from '../src/auth';
 import { PAIR_TTL, READ_SCOPE, seal, unseal, type Grant } from '../src/auth-core';
 import { PAIR_ACTION, pairingLink, QR_VISIBLE, readPairing, type Pair } from '../src/pair-qr';
+import { LocalSession } from '../src/auth-state';
 import { ImageSetting } from '../src/settings-data';
 import { ui } from './obsidian-ui';
 
@@ -55,9 +56,9 @@ interface Tab { containerEl: HTMLElement; open(): void; close(): void }
 let controller: AuthController | undefined;
 const consoles: ReturnType<typeof vi.spyOn>[] = [];
 
-function device({ connected = false, desktop = false } = {}) {
+function device({ connected = false, desktop = false, grant = demo } = {}) {
   ui.platform.isDesktopApp = desktop;
-  const saved = new Map(connected ? [[SECRET, JSON.stringify(demo)]] : []);
+  const saved = new Map(connected ? [[SECRET, JSON.stringify(grant)]] : []);
   const setSecret = vi.fn((id: string, value: string) => { saved.set(id, value); });
   const saveData = vi.fn(async (_data: unknown) => {});
   let tab!: Tab;
@@ -80,15 +81,14 @@ function device({ connected = false, desktop = false } = {}) {
     },
     row: (name: string) => [...root.querySelectorAll<HTMLElement>('.setting-item')]
       .find(el => el.querySelector('.setting-item-name')!.textContent === name),
-    manual: () => root.querySelector<HTMLDetailsElement>('.div-auth-manual > details')!,
     canvas: () => root.querySelector('canvas'),
     modal: () => document.querySelector<HTMLElement>('.modal'),
   };
 }
 async function pairing() {
   const page = device({ connected: true, desktop: true });
-  page.click('Start pairing');
-  await vi.waitFor(() => expect(page.manual()).not.toBeNull());
+  page.click('Show QR code');
+  await vi.waitFor(() => expect(page.canvas()).not.toBeNull(), { interval: 0 });
   return page;
 }
 
@@ -132,93 +132,187 @@ describe('pairing link', () => {
 describe.each(['1.11.4', '1.13.0'])('QR code on the Mac, Obsidian %s', version => {
   beforeEach(() => { ui.version = version; });
 
-  it('offers the code without drawing it', async () => {
-    const page = await pairing();
-    const row = page.row('Scan with your iPhone or iPad')!;
-    expect(row.querySelector('.setting-item-description')!.textContent).toBe('Open the Camera app and scan the code. Anyone who captures this code can view your Google Drive, so do not show it while sharing or recording your screen.');
+  const title = 'Pair an iPhone or iPad';
+  const manual = "Can't scan? Use a code instead";
+  const scan = 'Scan a QR code instead';
+
+  it('offers one Show QR code action after the warning, without preparing any details', () => {
+    const prepare = vi.spyOn(LocalSession.prototype, 'pairing');
+    const page = device({ connected: true, desktop: true });
+    const row = page.row(title)!;
+    expect(row.querySelector('.setting-item-description')!.textContent).toBe(
+      'Show the same photos on another device, even when this Mac is off. Do not show the code while sharing or recording your screen.');
     expect([...row.querySelectorAll('button')].map(el => el.textContent)).toEqual(['Show QR code']);
-    expect(page.canvas()).toBeNull();
+    expect(page.root.querySelector('canvas, textarea, .div-auth-key')).toBeNull();
     expect([...page.root.querySelectorAll('.mod-cta')].map(el => el.textContent)).toEqual(['Show QR code']);
+    expect(prepare).not.toHaveBeenCalled();
   });
 
-  it('draws a black-on-white code that decodes to the exact link', async () => {
-    const page = await pairing();
+  it('shows progress once, contains the error in the same row, and allows retry', async () => {
+    const prepare = vi.spyOn(LocalSession.prototype, 'pairing').mockRejectedValueOnce(new Error('private'));
+    const page = device({ connected: true, desktop: true });
     page.click('Show QR code');
+    expect(page.find('Show QR code')!.disabled).toBe(true);
+    expect(page.row(title)!.textContent).toContain('Preparing pairing details…');
+    page.click('Show QR code');
+    expect(prepare).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(page.row(title)!.querySelector('.div-auth-error')?.textContent)
+      .toBe('Could not connect. Check your internet connection and try again.'));
+    expect(page.canvas()).toBeNull();
+    expect(page.find('Show QR code')!.disabled).toBe(false);
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.canvas()).not.toBeNull());
+  });
+
+  it('offers a retry when a canvas is unavailable, without leaving a blank panel', async () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
+    const page = device({ connected: true, desktop: true });
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.row(title)!.querySelector('.div-auth-error')?.textContent)
+      .toBe('Could not draw the QR code. Try again.'));
+    expect(page.canvas()).toBeNull();
+    expect(page.find('Show QR code')!.disabled).toBe(false);
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.canvas()).not.toBeNull());
+  });
+
+  it('opens the steps and draws a black-on-white code for the exact link in one press', async () => {
+    const details = await seal(demo);
+    vi.spyOn(LocalSession.prototype, 'pairing').mockResolvedValueOnce(details);
+    const page = await pairing();
+    const row = page.row(title)!;
+    for (const text of ['Scan to connect', 'Open the Camera app on your iPhone or iPad',
+      'Point it at the code and tap the link', 'In Obsidian, select Connect',
+      'Anyone who scans this code can view your Google Drive. Keep it private.']) {
+      expect(row.textContent).toContain(text);
+    }
+    for (const button of [manual, 'Done']) expect(row.contains(page.find(button)!)).toBe(true);
+    expect(page.root.querySelector('textarea, .div-auth-key')).toBeNull();
+    expect(page.find('Copy encrypted data')).toBeUndefined();
     const canvas = page.canvas()!;
+    expect(row.contains(canvas)).toBe(true);
     expect(canvas.getAttribute('aria-label')).toBe('Pairing QR code');
-    expect(canvas.width).toBeGreaterThanOrEqual(240);
+    expect(canvas.width).toBeGreaterThanOrEqual(280);
     expect(pixels!.quietZone()).toBe(4);
     const text = pixels!.read()!.data;
-    const packet = page.root.querySelector('textarea')!.value;
-    const code = page.root.querySelector('.div-auth-key')!.textContent!;
-    expect(text).toBe(pairingLink({ packet, code }));
+    expect(text).toBe(pairingLink(details));
     const pair = readPairing(received(text))!;
     expect(await unseal(pair.packet, pair.code)).toEqual(demo);
   });
 
-  it('hides the code from the same button, and can show it again', async () => {
+  it('counts down every second without a live announcement', async () => {
+    vi.useFakeTimers();
     const page = await pairing();
-    page.click('Show QR code');
-    const canvas = page.canvas()!;
-    page.click('Hide QR code');
-    expect(page.canvas()).toBeNull();
-    expect([canvas.width, canvas.height]).toEqual([0, 0]);
-    page.click('Show QR code');
-    expect(page.canvas()).not.toBeNull();
+    const time = page.root.querySelector('.div-auth-time')!;
+    expect(time.textContent).toBe('Hides in 2:00');
+    expect(time.closest('[role=status], [role=alert], [aria-live=polite], [aria-live=assertive]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(time.textContent).toBe('Hides in 1:59');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(time.textContent).toBe('Hides in 1:58');
+    await vi.advanceTimersByTimeAsync(57_000);
+    expect(time.textContent).toBe('Hides in 1:01');
   });
 
-  it('hides the code after 2 minutes and keeps the pairing details', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  it('clears pixels at two minutes, then draws a different code on request', async () => {
+    vi.useFakeTimers();
     const page = await pairing();
-    page.click('Show QR code');
+    const canvas = page.canvas()!;
+    const first = received(pixels!.read()!.data);
     expect(QR_VISIBLE).toBe(120_000);
     await vi.advanceTimersByTimeAsync(119_999);
-    expect(page.canvas()).not.toBeNull();
+    expect(page.canvas()).toBe(canvas);
+    expect(page.root.textContent).toContain('Hides in 0:01');
     await vi.advanceTimersByTimeAsync(1);
     expect(page.canvas()).toBeNull();
-    expect(page.find('Show QR code')).toBeDefined();
-    expect(page.manual()).not.toBeNull();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    expect(page.root.textContent).toContain('The code is hidden');
+    expect(page.root.querySelector('.div-auth-hidden')!.contains(page.find('Show QR code')!)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.canvas()).not.toBeNull());
+    const second = received(pixels!.read()!.data);
+    expect(second.c).not.toBe(first.c);
+    expect(second.p).not.toBe(first.p);
+    expect(page.root.textContent).not.toContain('The code is hidden');
   });
 
-  it.each(['settings close', 'the details are hidden', 'the details expire', 'the device disconnects'])('removes the code when %s', async reason => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  it('offers manual pairing after the QR is hidden, without bringing the QR back', async () => {
+    vi.useFakeTimers();
     const page = await pairing();
-    if (reason === 'the details expire') await vi.advanceTimersByTimeAsync(PAIR_TTL - 60_000);
-    page.click('Show QR code');
+    const original = received(pixels!.read()!.data);
+    await vi.advanceTimersByTimeAsync(QR_VISIBLE);
+    page.click(manual);
+    await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
+    expect(page.canvas()).toBeNull();
+    expect(page.root.querySelector('.div-auth-key')!.textContent!.replace(/[\s-]/g, '')).not.toBe(original.c.replace(/-/g, ''));
+    expect(page.root.textContent).toContain('Works for 10:00 more.');
+  });
+
+  it.each(['settings close', 'Done', 'disconnect', 'unload', 'pagehide'])('stops all timers and clears the QR code on %s', async reason => {
+    vi.useFakeTimers();
+    const page = await pairing();
     const canvas = page.canvas()!;
     if (reason === 'settings close') page.tab.close();
-    else if (reason === 'the details are hidden') page.click('Hide pairing details');
-    else if (reason === 'the device disconnects') page.click('Disconnect');
-    else await vi.advanceTimersByTimeAsync(60_000);
+    if (reason === 'Done') page.click('Done');
+    if (reason === 'disconnect') { page.click('Disconnect'); page.click('Disconnect'); }
+    if (reason === 'unload') page.controller.dispose();
+    if (reason === 'pagehide') page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
     expect(page.root.querySelector('canvas, textarea, .div-auth-key')).toBeNull();
-    expect(canvas.width).toBe(0);
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    await vi.advanceTimersByTimeAsync(0); // jsdom queues a selectionchange event after focus().
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('keeps the manual method in a closed section', async () => {
-    const page = await pairing();
-    expect(page.manual().open).toBe(false);
-    expect(page.manual().querySelector('summary')!.textContent).toBe('Pair without scanning');
-    expect([...page.manual().querySelectorAll('.setting-item-name')].map(el => el.textContent)).toEqual(['Encrypted data', 'Pairing code']);
+  it.each(['settings close', 'disconnect', 'unload', 'pagehide'])('ignores a late pairing response after %s', async reason => {
+    vi.useFakeTimers();
+    const details = await seal(demo);
+    let answer!: (data: typeof details) => void;
+    vi.spyOn(LocalSession.prototype, 'pairing').mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const page = device({ connected: true, desktop: true });
+    page.click('Show QR code');
+    if (reason === 'settings close') page.tab.close();
+    if (reason === 'disconnect') { page.click('Disconnect'); page.click('Disconnect'); }
+    if (reason === 'unload') page.controller.dispose();
+    if (reason === 'pagehide') page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
+    answer(details);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.root.querySelector('canvas, textarea, .div-auth-key')).toBeNull();
+    expect(pixels).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('leaves the QR row out and opens the manual section when the link is too long', async () => {
-    const page = device({ connected: true, desktop: true });
-    page.tab.close();
-    page.saved.set(SECRET, JSON.stringify({ ...demo, refresh: 'r'.repeat(1500) }));
-    const long = new AuthController({
-      app: { secretStorage: { getSecret: (id: string) => page.saved.get(id) ?? null, setSecret: vi.fn() } },
-      addSettingTab: (value: unknown) => { page.tab = value as Tab; },
-    } as unknown as Plugin, vi.fn(), new ImageSetting({ loadData: async () => null, saveData: vi.fn() }, vi.fn()));
-    long.setup();
-    page.tab.open();
-    const root = page.tab.containerEl;
-    page.click('Start pairing');
-    await vi.waitFor(() => expect(root.querySelector('textarea')).not.toBeNull());
-    expect(root.textContent).not.toContain('Scan with your iPhone or iPad');
-    expect(root.textContent).not.toContain('Show QR code');
-    expect(root.querySelector<HTMLDetailsElement>('.div-auth-manual > details')!.open).toBe(true);
-    long.dispose();
+  it('clears the QR code and keeps its original expiry when switching to manual', async () => {
+    vi.useFakeTimers();
+    const page = await pairing();
+    const canvas = page.canvas()!;
+    const first = received(pixels!.read()!.data);
+    await vi.advanceTimersByTimeAsync(60_000);
+    page.click(manual);
+    expect(page.canvas()).toBeNull();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    expect(page.root.querySelector('.div-auth-key')!.textContent!.replace(/[\s-]/g, '')).toBe(first.c.replace(/-/g, ''));
+    expect(page.root.textContent).toContain('Works for 9:00 more.');
+    page.click(scan);
+    await vi.waitFor(() => expect(page.canvas()).not.toBeNull());
+    expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
+    expect(received(pixels!.read()!.data).c).not.toBe(first.c);
+    page.click('Done');
+    await vi.advanceTimersByTimeAsync(0); // jsdom queues a selectionchange event after focus().
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('opens only the manual steps when the link is too long', async () => {
+    const page = device({ connected: true, desktop: true, grant: { ...demo, refresh: 'r'.repeat(1500) } });
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
+    expect(page.root.textContent).toContain('Connect with a code');
+    expect(page.root.textContent).not.toContain('Scan to connect');
+    expect(page.root.textContent).not.toContain('Show QR code');
+    expect(page.find(scan)).toBeUndefined();
+    expect(page.canvas()).toBeNull();
+    expect(page.root.querySelector('.div-auth-key')).not.toBeNull();
+    expect(page.root.querySelector('textarea')).toBeNull();
   });
 });
 
@@ -308,7 +402,8 @@ describe('scanned link on a phone or tablet', () => {
     page.controller.receive(await params(Date.now() - PAIR_TTL - 1000));
     page.click('Connect');
     await vi.waitFor(() => expect(page.modal()!.querySelector('.div-auth-error')).not.toBeNull());
-    expect(page.modal()!.querySelector('.div-auth-error')!.textContent).toContain('pairing details expired');
+    expect(page.modal()!.querySelector('.div-auth-error')!.textContent).toBe(
+      'The pairing details expired or the device clocks differ. Show a new QR code on your Mac.');
     untouched(page);
     expect(ui.notices).toEqual([]);
   });
@@ -397,7 +492,7 @@ it('registers the link before anything can delay the plugin', () => {
   const main = readFileSync('src/main.ts', 'utf8');
   expect(main).toContain('registerObsidianProtocolHandler(PAIR_ACTION');
   expect(main.indexOf('registerObsidianProtocolHandler')).toBeLessThan(main.indexOf('await '));
-  for (const file of ['auth', 'auth-core', 'auth-state', 'pair-qr', 'settings-data', 'main']) {
+  for (const file of ['auth', 'auth-core', 'auth-state', 'pair-qr', 'pair-panel', 'settings-data', 'main']) {
     expect(readFileSync(`src/${file}.ts`, 'utf8')).not.toMatch(/console\.(log|info|warn|error|debug)|localStorage/);
   }
 });

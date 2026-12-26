@@ -54,26 +54,34 @@ Follow [Google’s desktop OAuth instructions](https://developers.google.com/wor
 
 [Connect Google Drive on your Mac](#mac) first, then make sure the plugin is [installed and enabled](#install) on your iPhone or iPad. Once paired, your iPhone or iPad can load photos even when your Mac is off.
 
-**Before you show the code:** anyone who captures it can view your Google Drive. Do not show it while sharing or recording your screen, and do not take a photo or screenshot of it.
+**Anyone who captures the QR code can view your Google Drive.** Do not show it while sharing or recording your screen, and do not take a photo or screenshot of it. Keep the pairing link and any debugging logs from the scan private.
 
 1. On the iPhone or iPad, open the vault where you use the plugin
-2. On the Mac, open **Settings → Google Drive Image Viewer** and select **Start pairing**
-3. Select [**Show QR code**](images/pair-mac.png). It disappears after 2 minutes. You can show it again within 10 minutes of starting
-4. On the iPhone or iPad, open the Camera app, point it at the code and tap the link to open Obsidian
-5. Check that you scanned the code on your own Mac, then select [**Connect**](images/confirm-phone.png)
-6. When you see **Connected to Google Drive.**, select **Hide pairing details** on the Mac
+2. On the Mac, open **Settings → Google Drive Image Viewer** and select [**Show QR code**](images/pair-mac.png)
+3. On the iPhone or iPad, open the Camera app, point it at the code and tap the link to open Obsidian
+4. Check that you scanned the code on your own Mac, then select [**Connect**](images/confirm-phone.png)
+5. When you see **Connected to Google Drive.**, select **Done** on the Mac
+
+The QR code disappears after 2 minutes. Select **Show QR code** again to create a new one.
 
 If you see **Connect Google Drive?** without having scanned a code, select **Cancel**. Another app or web page opened the link.
 
 <details>
-<summary>Pair without scanning</summary>
+<summary>Enter the code by hand</summary>
 
-Use this method if the camera cannot read the code, or if the settings page does not offer one.
+If the camera can’t read the QR code, use the steps below. If your Mac already shows **Connect with a code**, start at step 2.
 
-1. On the Mac, select **Start pairing**, open **Pair without scanning** and select **Copy encrypted data**
-2. Use Universal Clipboard to paste the data into **Encrypted data** on the [plugin’s settings page on your iPhone or iPad](images/setup-phone.png)
-3. Enter the **Pairing code** shown on the Mac and select **Finish pairing** within 10 minutes
-4. When the iPhone or iPad shows **Connected on this device.**, select **Hide pairing details** on the Mac
+1. On the Mac, select **Show QR code**, then [**Can't scan? Use a code instead**](images/manual-mac.png)
+2. Select **Copy encrypted data** on the Mac
+3. On the [plugin’s settings page on your iPhone or iPad](images/setup-phone.png), select [**Can't scan? Use a code instead**](images/manual-phone.png)
+4. Use Universal Clipboard to paste the encrypted data, then type the code shown on the Mac and select **Connect** within 10 minutes
+5. When the iPhone or iPad shows **Connected on this device.**, select **Done** on the Mac
+
+Tap the eye beside the pairing code to check what you typed. Tap it again to hide the code.
+
+If copying fails, press **Command + C** to copy the selected text. To return to the camera instructions, choose **Scan a QR code instead** when available.
+
+If the code expires, select **Show new code** on the Mac and use the new details.
 
 Do not store or send the pairing code and encrypted data together.
 
@@ -83,4 +91,6 @@ If someone else may have captured the QR code, or both the pairing code and encr
 
 ## Disconnect
 
-To disconnect one device, find **Disconnect this device** in its plugin settings and select **Disconnect**. To revoke the shared authorization for all paired devices, use [Google account connections](https://myaccount.google.com/connections).
+To disconnect one device, select **Disconnect** in its plugin settings. Select **Cancel** to keep the connection, or select **Disconnect** a second time to confirm. Other paired devices stay connected. To reconnect a Mac, sign in again with your JSON file. To reconnect an iPhone or iPad, pair it with your Mac again.
+
+To revoke the shared authorization for all paired devices, use [Google account connections](https://myaccount.google.com/connections).

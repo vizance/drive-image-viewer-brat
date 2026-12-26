@@ -22,7 +22,7 @@
 
 第一次設定要在 Mac 上做。你得自己到 Google Cloud 建立一個登入用的 JSON 檔，再讓外掛讀取它。老實說這是最麻煩的一步，我把過程寫在 [Mac 設定教學](docs/setup.zh-TW.md#mac)裡。JSON 檔請放在筆記庫外面。
 
-Mac 弄好之後，拿 iPhone 或 iPad 的相機掃一下 Mac 上的 QR Code 就能連線（看[配對教學](docs/setup.zh-TW.md#iphone)）。之後 Mac 關機也能看照片。
+Mac 弄好之後，在外掛設定按 **Show QR code**，再用 iPhone 或 iPad 的相機掃描。回到 Obsidian 按 **Connect**（看[配對教學](docs/setup.zh-TW.md#iphone)）。之後 Mac 關機也能看照片。
 
 > 這個 QR Code 就像鑰匙，別人拍到就能看你的 Google Drive。分享螢幕或錄影的時候不要打開。
 

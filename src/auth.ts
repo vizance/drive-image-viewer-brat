@@ -2,7 +2,8 @@ import { Platform, PluginSettingTab, Notice, requestUrl, requireApiVersion, Sett
 import { AuthError, desktopClient, exchange, explain, TOKEN_URL, type Exchange } from './auth-core';
 import { signIn } from './auth-loopback';
 import { LocalSession } from './auth-state';
-import { drawQr, notices, pairingLink, PairModal, QR_VISIBLE, readPairing, type Pair } from './pair-qr';
+import { notices, PairModal, readPairing } from './pair-qr';
+import { connection, desktopPairing, mobilePairing, pairDescription } from './pair-panel';
 import { readImageSize, type ImageSetting } from './settings-data';
 
 const demo = 'https://drive-preview.invalid/demo';
@@ -48,27 +49,16 @@ export class AuthController {
   }
 }
 
-type Look = 'plain' | 'cta' | 'warning';
+type Look = 'plain' | 'cta';
 function action(row: Setting, label: string, run: () => void, look: Look = 'plain') {
   let el!: HTMLButtonElement;
   row.addButton(btn => {
     btn.setButtonText(label).onClick(run);
     if (look === 'cta') btn.setCta();
-    // setDestructive needs Obsidian 1.13. The class works in every supported version.
-    if (look === 'warning') btn.buttonEl.classList.add('mod-warning');
     el = btn.buttonEl;
   });
   return el;
 }
-function password(row: Setting, label: string, limit: number) {
-  let el!: HTMLInputElement;
-  row.setClass('div-auth-field').addText(text => { el = text.inputEl; });
-  const attrs = { type: 'password', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off',
-    spellcheck: 'false', maxlength: String(limit), 'aria-label': label };
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-  return el;
-}
-
 type Say = (text: string, failed?: boolean) => void;
 type OnClear = (undo: () => void) => void;
 /** One settings row. Obsidian 1.13 and later renders it from the definition, display() on earlier versions. */
@@ -78,19 +68,15 @@ interface Row {
   searchable: boolean;
   render: (row: Setting) => () => void;
 }
-const googleAccount = 'https://myaccount.google.com/connections';
-
 class DriveSettings extends PluginSettingTab {
   private operation?: AbortController;
-  private pairing?: Pair;
-  private expiration?: number;
-  private sayPairing?: Say;
   private visible = false;
   private readonly rendered = new Set<() => void>();
   constructor(plugin: Plugin, private state: LocalSession, private images: ImageSetting) { super(plugin.app, plugin); }
 
   updateConnection() {
-    if (!this.state.connected()) this.endPairing();
+    // Stop pairing immediately even if the host defers the settings redraw.
+    this.clearRows();
     this.refresh();
   }
 
@@ -112,18 +98,11 @@ class DriveSettings extends PluginSettingTab {
   }
   override hide() {
     this.visible = false;
-    this.endPairing();
     this.clearRows();
     this.containerEl.replaceChildren();
   }
 
   private clearRows() { for (const clear of this.rendered) clear(); }
-  private endPairing() {
-    this.pairing = undefined;
-    if (this.expiration !== undefined) window.clearTimeout(this.expiration);
-    this.expiration = undefined;
-  }
-
   /** Obsidian reuses a row's element between renders, so everything outside its control area is undone here. */
   private row(name: string, desc: string | DocumentFragment, build: (row: Setting, onClear: OnClear) => void, searchable = true): Row {
     return { name, desc, searchable, render: row => {
@@ -132,6 +111,10 @@ class DriveSettings extends PluginSettingTab {
         this.rendered.delete(clear);
         for (const step of undo.splice(0)) step();
       };
+      // A separate settings window can close without first calling hide().
+      const owner = row.settingEl.ownerDocument.defaultView;
+      owner?.addEventListener('pagehide', clear);
+      undo.push(() => owner?.removeEventListener('pagehide', clear));
       this.rendered.add(clear);
       build(row, step => { undo.push(step); });
       return clear;
@@ -177,9 +160,25 @@ class DriveSettings extends PluginSettingTab {
 
   private rows(): Row[] {
     const connected = this.state.connected();
+    const account: Row[] = [];
+    if (connected) {
+      account.push(this.row('Google Drive', 'Connected on this device.', (row, onClear) => {
+        onClear(connection(row, this.state, Platform.isDesktopApp));
+      }));
+      if (Platform.isDesktopApp) {
+        account.push(this.row('Pair an iPhone or iPad', pairDescription, (row, onClear) => {
+          onClear(desktopPairing(row, this.state));
+        }));
+      }
+    } else if (Platform.isDesktopApp) {
+      account.push(this.row('Google Drive', 'Not connected on this device.', () => {}), ...this.desktopRows());
+    } else {
+      account.push(this.row('Connect with your Mac', 'Not connected', (row, onClear) => {
+        onClear(mobilePairing(row, this.state));
+      }));
+    }
     return [
-      this.row('Google Drive', connected ? 'Connected on this device.' : 'Not connected on this device.', () => {}),
-      ...(connected ? this.connectedRows() : Platform.isDesktopApp ? this.desktopRows() : this.mobileRows()),
+      ...account,
       this.row('Image size in notes', 'Applies to Live Preview and Reading view. Bases card covers stay the same.', (row, onClear) => {
         const say = this.status(row, onClear);
         row.addDropdown(list => {
@@ -238,137 +237,6 @@ class DriveSettings extends PluginSettingTab {
     if (signal.aborted) return;
     const verified = await exchange(post, credentials, flow);
     if (!signal.aborted) this.state.accept(verified);
-  }
-
-  private mobileRows(): Row[] {
-    let packet: HTMLInputElement;
-    return [
-      this.row('Pair with your Mac', 'On your Mac, open the plugin settings and select Start pairing, then Show QR code. Scan it with the Camera app, or enter the details below. Read-only access lets this plugin view and download all files in your Google Drive. Use it only on your own devices and in vaults you trust.', row => {
-        row.setHeading();
-      }),
-      this.row('Encrypted data', 'On your Mac, select Start pairing, open Pair without scanning, then select Copy encrypted data. Paste it here using Universal Clipboard.', (row, onClear) => {
-        const field = packet = password(row, 'Encrypted data', 12000);
-        onClear(() => { field.value = ''; });
-      }),
-      this.row('Pairing code', 'Type the code shown on your Mac. Hyphens are optional.', (row, onClear) => {
-        const { say, run } = this.task(row, onClear);
-        const code = password(row, 'Pairing code', 128);
-        onClear(() => { code.value = ''; });
-        const toggle = action(row, 'Show code', () => {
-          const reveal = code.type === 'password';
-          code.type = reveal ? 'text' : 'password';
-          toggle.textContent = reveal ? 'Hide code' : 'Show code';
-          toggle.setAttribute('aria-pressed', String(reveal));
-        });
-        toggle.setAttribute('aria-pressed', 'false');
-        const submit = action(row, 'Finish pairing', () => {
-          const encrypted = packet.value;
-          const key = code.value;
-          if (!encrypted.trim() || !key.trim()) { say('Enter both the encrypted data and the pairing code.', true); return; }
-          if (code.type === 'text') toggle.click();
-          packet.value = '';
-          code.value = '';
-          void run(submit, 'Checking access with Google…', signal => this.state.link(encrypted, key, signal));
-        }, 'cta');
-        code.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
-      }),
-    ];
-  }
-
-  private connectedRows(): Row[] {
-    const rows: Row[] = [];
-    const pairing = this.pairing;
-    if (Platform.isDesktopApp) {
-      rows.push(this.row('Pair an iPhone or iPad', 'Show the same photos on another device. It connects on its own, even when this Mac is off.', (row, onClear) => {
-        const { say, run } = this.task(row, onClear);
-        this.sayPairing = say;
-        if (pairing) {
-          action(row, 'Hide pairing details', () => {
-            this.endPairing();
-            this.refresh();
-          });
-          return;
-        }
-        const start = action(row, 'Start pairing', () => {
-          void run(start, 'Preparing pairing details…', signal => this.startPairing(signal));
-        }, 'cta');
-      }));
-      if (pairing) rows.push(...this.pairingRows(pairing));
-    }
-    rows.push(this.row('Disconnect this device', createFragment(desc => {
-      desc.append('Removes access on this device only. To revoke access on all devices, open your ');
-      desc.createEl('a', { text: 'Google Account', attr: { href: googleAccount, target: '_blank', rel: 'noopener noreferrer' } });
-      desc.append('.');
-    }), (row, onClear) => {
-      const say = this.status(row, onClear);
-      action(row, 'Disconnect', () => {
-        try { this.state.disconnect(); }
-        catch { say('Could not disconnect this device. Revoke access in your Google Account.', true); }
-      }, 'warning');
-    }));
-    return rows;
-  }
-
-  private async startPairing(signal: AbortSignal) {
-    const { packet, code, expires } = await this.state.pairing();
-    if (signal.aborted) return;
-    this.pairing = { packet, code };
-    this.expiration = window.setTimeout(() => {
-      this.endPairing();
-      this.refresh();
-      this.sayPairing?.('Pairing details expired. Select Start pairing to try again.');
-    }, Math.max(0, expires - Date.now()));
-    this.refresh();
-  }
-
-  // These rows only exist while pairing, so settings search leaves them out.
-  private pairingRows(pairing: Pair): Row[] {
-    const link = pairingLink(pairing);
-    const manual = this.row('Pair without scanning', '', (row, onClear) => {
-      row.setClass('div-auth-manual');
-      const box = row.settingEl.createEl('details');
-      onClear(() => box.remove());
-      box.open = !link;
-      box.createEl('summary', { text: 'Pair without scanning' });
-      this.manualRows(box, pairing, !link);
-    }, false);
-    if (!link) return [manual];
-    return [this.row('Scan with your iPhone or iPad', 'Open the Camera app and scan the code. Anyone who captures this code can view your Google Drive, so do not show it while sharing or recording your screen.', (row, onClear) => {
-      row.setClass('div-auth-scan');
-      let hide: (() => void) | undefined;
-      const toggle = action(row, 'Show QR code', () => {
-        if (hide) { hide(); return; }
-        const canvas = drawQr(row.settingEl, link);
-        const timer = window.setTimeout(() => hide?.(), QR_VISIBLE);
-        toggle.textContent = 'Hide QR code';
-        hide = () => {
-          hide = undefined;
-          window.clearTimeout(timer);
-          // Clear the pixels too, not just the element.
-          canvas.width = canvas.height = 0;
-          canvas.remove();
-          toggle.textContent = 'Show QR code';
-        };
-      }, 'cta');
-      onClear(() => hide?.());
-    }, false), manual];
-  }
-
-  private manualRows(box: HTMLElement, data: Pair, primary: boolean) {
-    const encrypted = new Setting(box).setName('Encrypted data')
-      .setDesc('Paste this on your iPhone or iPad within 10 minutes. Never share or screenshot it.');
-    const note = box.createDiv({ attr: { role: 'status' } });
-    action(encrypted, 'Copy encrypted data', () => {
-      void this.copy(data.packet, text => { note.textContent = text; }, 'Copied. Paste it into Encrypted data on your iPhone or iPad.');
-    }, primary ? 'cta' : 'plain');
-    const manual = box.createEl('details');
-    manual.createEl('summary', { text: 'Copy encrypted data manually' });
-    const field = manual.createEl('textarea', { attr: { readonly: '', spellcheck: 'false', 'aria-label': 'Encrypted data' } });
-    field.value = data.packet;
-    field.onclick = () => field.select();
-    new Setting(box).setName('Pairing code').setClass('div-auth-field')
-      .setDesc('Type this code on your iPhone or iPad. Keep it separate from the encrypted data. Never share or screenshot it.')
-      .controlEl.createEl('code', { text: data.code, cls: 'div-auth-key' });
   }
 
   private async copy(data: string, say: Say, success: string) {

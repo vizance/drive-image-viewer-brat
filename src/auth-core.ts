@@ -16,7 +16,7 @@ export function explain(error: unknown): string {
 const badConfig = 'Choose the JSON file for a Desktop app client from Google Cloud.';
 const authFailed = 'Sign-in failed. Check your internet connection and Google settings, then try again.';
 const badPair = 'The encrypted data or pairing code is incorrect. Copy the data again and check the code.';
-const expired = 'The pairing details expired or the device clocks differ. Start pairing again on your Mac.';
+const expired = 'The pairing details expired or the device clocks differ. Show a new QR code on your Mac.';
 const missingCrypto = 'Encryption is unavailable. Update Obsidian and your operating system.';
 
 function record(v: unknown): v is Record<string, unknown> {

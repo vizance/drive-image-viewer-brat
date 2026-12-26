@@ -96,6 +96,7 @@ async function requestUrl(req){
  const respond=(status,data={})=>({status,json:data,text:JSON.stringify(data),arrayBuffer:new ArrayBuffer(0),headers:{}});
  if(url==='https://oauth2.googleapis.com/token'){
    traffic.push('oauth');
+   if(window.qa.rejectAccess)return respond(400,{error:'invalid_grant'});
    return respond(200,{scope,access_token:'mock-session',expires_in:3600,token_type:'Bearer',refresh_token:'mock-long-session'});
  }
  // Only LargeDriveId photos have a thumbnail. It is as large as the address asks for.
@@ -124,8 +125,17 @@ async function photo(width){
  return (await new Promise(r=>cv.toBlob(r,'image/jpeg',.9))).arrayBuffer();
 }
 const Platform={isDesktop:!window.phone,isMobile:!!window.phone,isDesktopApp:!window.phone,isIosApp:!!window.phone};
+// Minimal SVG stand-ins for Obsidian's eye icons.
+function setIcon(button,name){
+  button.replaceChildren();
+  if(name!=='eye'&&name!=='eye-off')return;
+  const icon=button.createSvg('svg',{attr:{class:'svg-icon',viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor','stroke-width':1.75,'stroke-linecap':'round','aria-hidden':'true'}});
+  icon.createSvg('path',{attr:{d:'M2 12Q12 -3 22 12Q12 27 2 12Z'}});
+  icon.createSvg('circle',{attr:{cx:12,cy:12,r:3}});
+  if(name==='eye-off')icon.createSvg('path',{attr:{d:'M3 3L21 21'}});
+}
 const api={Plugin,MarkdownRenderChild,PluginSettingTab,Component,Platform,Modal,Setting,editorLivePreviewField:live,requestUrl,
- Notice:class{constructor(m){notices.push(m)}},setIcon(){},requireApiVersion:v=>window.modern||Number(v.split('.')[1])<=11,createEl:(t,p)=>create(document.createDocumentFragment(),t,p)};
+ Notice:class{constructor(m){notices.push(m)}},setIcon,requireApiVersion:v=>window.modern||Number(v.split('.')[1])<=11,createEl:(t,p)=>create(document.createDocumentFragment(),t,p)};
 window.module={exports:{}};window.exports=window.module.exports;
 window.require=k=>{
  if(k==='obsidian')return api;
@@ -136,7 +146,7 @@ window.require=k=>{
 let vm,driver,children=[];
 window.qa={traffic,notices,saved,commands,tabs,secretMap,
  async boot(login=false){
-   if(login)store.setSecret('drive-image-viewer-google-grant',JSON.stringify({clientId:'demo-account.apps.googleusercontent.com',clientSecret:'mock-only',refresh:'mock-long-session'}));
+   if(login)store.setSecret('drive-image-viewer-google-grant',JSON.stringify({clientId:'demo-account.apps.googleusercontent.com',clientSecret:'mock-only',refresh:login==='long'?'test'.repeat(450):'mock-long-session'}));
    const Impl=window.module.exports.default??window.module.exports;
    driver=new Impl();await driver.onload();
    if(!ext.length||!reading.length||!tabs.length)throw Error('missing integration');

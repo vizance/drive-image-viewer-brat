@@ -22,7 +22,7 @@ Install and enable it from the [Obsidian plugin directory](https://community.obs
 
 The first setup has to happen on a Mac. You need to create a sign-in file (JSON) in Google Cloud yourself, then let the plugin read it. Honestly, this is the most annoying part, so I wrote it all down in the [Mac setup guide](docs/setup.md#mac). Keep the JSON file outside your vault.
 
-Once the Mac is ready, point your iPhone or iPad camera at the QR code on the Mac to connect (see the [pairing guide](docs/setup.md#iphone)). After that, photos load even when the Mac is off.
+Once the Mac is ready, select **Show QR code** in the plugin settings. Scan it with your iPhone or iPad camera, then select **Connect** in Obsidian (see the [pairing guide](docs/setup.md#iphone)). After that, photos load even when the Mac is off.
 
 > Treat this QR code like a key. Anyone who captures it can view your Google Drive, so don’t open it while sharing or recording your screen.
 

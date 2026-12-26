@@ -54,26 +54,34 @@ iPhone 或 iPad 已啟用 BRAT 的話，也可以用該裝置掃描 Mac 上的[�
 
 先在 Mac [連接 Google Drive](#mac)，並確認 iPhone 或 iPad 已經[安裝並啟用外掛](#install)。配對完成後，iPhone 或 iPad 可以獨立連線，Mac 不必開機。
 
-**顯示 QR Code 之前請注意：** 拍到它的人就能看你的 Google Drive。分享螢幕或錄影時請不要顯示，也不要拍照或截圖。
+**拍到 QR Code 的人就能看你的 Google Drive。** 分享螢幕或錄影時請不要顯示，也不要拍照或截圖。配對連結和掃描當下的除錯紀錄也請不要分享。
 
 1. 在 iPhone 或 iPad 的 Obsidian 開啟要使用外掛的筆記庫
-2. 在 Mac 開啟 **Settings → Google Drive Image Viewer**，按 **Start pairing**
-3. 按 [**Show QR code**](images/pair-mac.png)。QR Code 會在 2 分鐘後消失，開始配對後的 10 分鐘內都可以再按一次顯示
-4. 在 iPhone 或 iPad 開啟「相機」對準 QR Code，點一下出現的連結，開啟 Obsidian
-5. 確認掃描的是自己 Mac 上的 QR Code，再按 [**Connect**](images/confirm-phone.png)
-6. 看到 **Connected to Google Drive.** 後，在 Mac 按 **Hide pairing details**
+2. 在 Mac 開啟 **Settings → Google Drive Image Viewer**，按 [**Show QR code**](images/pair-mac.png)
+3. 在 iPhone 或 iPad 開啟「相機」對準 QR Code，點一下出現的連結來開啟 Obsidian
+4. 確認掃描的是自己 Mac 上的 QR Code，再按 [**Connect**](images/confirm-phone.png)
+5. 看到 **Connected to Google Drive.** 後，在 Mac 按 **Done**
+
+QR Code 會在 2 分鐘後消失。再次按 **Show QR code** 就能產生新的 QR Code。
 
 如果你沒有掃描 QR Code，卻看到 **Connect Google Drive?**，請按 **Cancel**。這代表有其他 App 或網頁打開了配對連結。
 
 <details>
 <summary>不掃描，手動配對</summary>
 
-相機讀不到 QR Code，或設定頁沒有出現 QR Code 選項時，可以改用這個方法。
+相機讀不到 QR Code 時，可以改用手動配對。如果 Mac 已經顯示 **Connect with a code**，請從第 2 步開始。
 
-1. 在 Mac 按 **Start pairing**，展開 **Pair without scanning**，再按 **Copy encrypted data**
-2. 透過通用剪貼簿，將資料貼到 [iPhone 或 iPad 的外掛設定頁](images/setup-phone.png)的 **Encrypted data** 欄位
-3. 手動輸入 Mac 顯示的 **Pairing code**，並在 10 分鐘內按 **Finish pairing**
-4. iPhone 或 iPad 出現 **Connected on this device.** 後，在 Mac 按 **Hide pairing details**
+1. 在 Mac 按 **Show QR code**，再按 [**Can't scan? Use a code instead**](images/manual-mac.png)
+2. 在 Mac 按 **Copy encrypted data**
+3. 在 [iPhone 或 iPad 的外掛設定頁](images/setup-phone.png)按 [**Can't scan? Use a code instead**](images/manual-phone.png)
+4. 透過通用剪貼簿貼上加密資料，再輸入 Mac 顯示的配對碼並在 10 分鐘內按 **Connect**
+5. iPhone 或 iPad 出現 **Connected on this device.** 後，在 Mac 按 **Done**
+
+想核對輸入的配對碼，點欄位右邊的眼睛就能看到，再點一下就會藏起來。
+
+如果複製失敗，按 **Command + C** 複製已選取的文字。畫面上有 **Scan a QR code instead** 的話，按一下就能改回掃描。
+
+如果配對碼過期，請在 Mac 按 **Show new code**，再使用新顯示的資料。
 
 請勿把配對碼和加密資料一起儲存或傳送。
 
@@ -83,4 +91,6 @@ iPhone 或 iPad 已啟用 BRAT 的話，也可以用該裝置掃描 Mac 上的[�
 
 ## 解除連線
 
-要解除單一裝置的連線，請在該裝置的外掛設定中找到 **Disconnect this device**，按 **Disconnect**。所有配對裝置共用的授權可以到 [Google 帳戶連線管理](https://myaccount.google.com/connections)撤銷。
+要解除單一裝置的連線，請在該裝置的外掛設定按 **Disconnect**。按 **Cancel** 可以保留連線，再按一次 **Disconnect** 才會確認解除。其他裝置會維持連線。日後要重新連線，Mac 需要用到原本的 JSON 檔，iPhone 或 iPad 則要再跟 Mac 配對一次。
+
+所有配對裝置共用的授權可以到 [Google 帳戶連線管理](https://myaccount.google.com/connections)撤銷。

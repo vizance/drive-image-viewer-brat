@@ -178,7 +178,8 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     controller.setup();
     tab.open();
     const root = tab.containerEl;
-    const find = (label: string) => [...root.querySelectorAll('button')].find(el => el.textContent === label);
+    const find = (label: string) => [...root.querySelectorAll('button')].find(el =>
+      (el.getAttribute('aria-label') ?? el.textContent) === label);
     return {
       tab, root, saved, find, store, resized,
       click(label: string) {
@@ -215,6 +216,8 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     opened = vi.spyOn(window, 'open').mockReturnValue(null);
     ui.request.mockReset().mockResolvedValue({ status: 200, json: response().data });
     host.signIn.mockReset();
+    // The pixel-level assertions run separately in pair-qr.test.ts.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect() {} } as unknown as RenderingContext);
   });
   afterEach(() => {
     controller?.dispose();
@@ -231,9 +234,11 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
   });
   it.each([
     [true, true, 'Connected on this device.'], [true, false, 'Connected on this device.'],
-    [false, true, 'Not connected on this device.'], [false, false, 'Not connected on this device.'],
+    [false, true, 'Not connected on this device.'],
   ])('shows the connection first (connected %s, desktop %s)', (connected, desktop, text) => {
-    expect(open(connected, desktop).rows()[0]).toMatchObject({ title: 'Google Drive', text, buttons: [] });
+    expect(open(connected, desktop).rows()[0]).toMatchObject({
+      title: 'Google Drive', text, buttons: connected ? ['Disconnect'] : [],
+    });
   });
   it('lists desktop setup as three rows with one button each and a single call to action', () => {
     const page = open(false);
@@ -251,32 +256,49 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
       'https://console.cloud.google.com/apis/library/drive.googleapis.com',
     ]);
   });
+  const manual = "Can't scan? Use a code instead";
+  const scan = 'Scan a QR code instead';
+  function enterCode() {
+    const page = open(false, false);
+    page.click(manual);
+    return page;
+  }
   it('lists connected desktop actions as rows', () => {
     const page = open(true);
-    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Disconnect this device', 'Image size in notes', 'Try the demo']);
-    const [, pair, local] = page.rows();
-    expect(pair.buttons).toEqual(['Start pairing']);
-    expect(pair.text).not.toBe('');
-    expect(local.buttons).toEqual(['Disconnect']);
-    expect(local.text).toBe('Removes access on this device only. To revoke access on all devices, open your Google Account.');
-    expect(local.el.querySelector('a')!.href).toBe('https://myaccount.google.com/connections');
-    expect(page.find('Disconnect')!.classList.contains('mod-warning')).toBe(true);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Image size in notes', 'Try the demo']);
+    expect(page.rows()[1].buttons).toEqual(['Show QR code']);
   });
   it('does not offer pairing from a connected phone or tablet', () => {
-    expect(titles(open(true, false))).toEqual(['Google Drive', 'Disconnect this device', 'Image size in notes', 'Try the demo']);
+    expect(titles(open(true, false))).toEqual(['Google Drive', 'Image size in notes', 'Try the demo']);
   });
-  it('labels both mobile pairing fields and says where each value comes from', () => {
+  it('shows scanning steps first with no manual fields on a phone or tablet', () => {
     const page = open(false, false);
-    expect(titles(page)).toEqual(['Google Drive', 'Pair with your Mac', 'Encrypted data', 'Pairing code', 'Image size in notes', 'Try the demo']);
-    const [, heading, data, code] = page.rows();
-    expect(heading.el.classList.contains('setting-item-heading')).toBe(true);
-    expect(heading.text).toContain('view and download all files in your Google Drive');
-    expect(data.text).toContain('On your Mac');
-    expect(data.text).toContain('Start pairing');
-    expect(code.text).toContain('shown on your Mac');
-    expect(code.buttons).toEqual(['Show code', 'Finish pairing']);
+    expect(titles(page)).toEqual(['Connect with your Mac', 'Image size in notes', 'Try the demo']);
+    const [first] = page.rows();
+    expect(first.text).toBe('Not connected');
+    expect(first.buttons).toEqual([manual]);
+    const steps = [
+      "On your Mac, open this plugin's settings and select Show QR code",
+      'Scan it with the Camera app on this device',
+      'Tap the link, then select Connect',
+      'This plugin can view every file in your Google Drive. Connect only your own devices.',
+    ];
+    for (const step of steps) expect(first.el.textContent).toContain(step);
+    expect(page.root.querySelector('input, textarea')).toBeNull();
+  });
+  it('replaces scanning steps with two labelled fields and one Connect button', () => {
+    const page = enterCode();
+    const [card] = page.rows();
+    expect(card.el.textContent).toContain('Connect with a code');
+    expect(card.el.textContent).toContain('Paste the encrypted data');
+    expect(card.el.textContent).toContain("On your Mac, select Show QR code, then Can't scan?");
+    expect(card.el.textContent).toContain('Type the code shown on your Mac');
+    expect(card.el.textContent).not.toContain('Scan it with the Camera app on this device');
+    expect(card.buttons).toContain(scan);
+    expect([...page.root.querySelectorAll('.mod-cta')].map(el => el.textContent)).toEqual(['Connect']);
     for (const [label, limit] of [['Encrypted data', '12000'], ['Pairing code', '128']]) {
       const field = page.field(label);
+      expect(card.el.contains(field)).toBe(true);
       expect(field.closest('.div-auth-field')).not.toBeNull();
       expect(field.type).toBe('password');
       expect(Object.fromEntries(['autocomplete', 'autocorrect', 'autocapitalize', 'spellcheck', 'maxlength']
@@ -284,36 +306,94 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
         autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: limit });
     }
   });
-  it('shows and hides the code, and asks for both values', () => {
-    const page = open(false, false);
+  it('shows and hides the code with an eye button inside its field', () => {
+    const page = enterCode();
+    const field = page.field('Pairing code');
+    const toggle = page.find('Show code')!;
+    expect(field.parentElement!.contains(toggle)).toBe(true);
+    expect(toggle.querySelector('svg')).not.toBeNull();
     page.click('Show code');
-    expect(page.field('Pairing code').type).toBe('text');
+    expect(field.type).toBe('text');
     expect(page.find('Hide code')!.getAttribute('aria-pressed')).toBe('true');
     page.click('Hide code');
+    expect(field.type).toBe('password');
+    expect(page.find('Show code')!.getAttribute('aria-pressed')).toBe('false');
+  });
+  it.each([
+    ['empty', 'Enter both the encrypted data and the pairing code.'],
+    ['wrong', 'The encrypted data or pairing code is incorrect.'],
+    ['expired', 'The pairing details expired or the device clocks differ.'],
+    ['rejected', 'Google access has expired or been revoked.'],
+  ])('explains %s details in the manual card and leaves empty fields ready for retry', async (reason, message) => {
+    const page = enterCode();
+    const transfer = await seal(demo, Date.now() - (reason === 'expired' ? PAIR_TTL : 0));
+    if (reason === 'rejected') ui.request.mockResolvedValueOnce({ status: 400, json: { error: 'invalid_grant' } });
+    const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
+    data.value = transfer.packet;
+    code.value = reason === 'empty' ? ' ' : reason === 'wrong' ? 'bad-code' : transfer.code;
+    page.click('Show code');
+    page.click('Connect');
+    expect([data.value, code.value]).toEqual(['', '']);
+    await vi.waitFor(() => expect(page.rows()[0].el.querySelector('.div-auth-error')?.textContent).toContain(message));
+    expect(page.field('Encrypted data').value).toBe('');
+    expect(page.field('Pairing code').value).toBe('');
     expect(page.field('Pairing code').type).toBe('password');
-    page.click('Finish pairing');
-    expect(page.status().textContent).toBe('Enter both the encrypted data and the pairing code.');
-    expect(page.status().classList.contains('div-auth-error')).toBe(true);
+    expect(page.find('Connect')!.disabled).toBe(false);
+    expect(page.saved.size).toBe(0);
+    expect(ui.request).toHaveBeenCalledTimes(reason === 'rejected' ? 1 : 0);
   });
   it('clears both values on submit, then connects the device', async () => {
-    const page = open(false, false);
+    const page = enterCode();
     const transfer = await seal(demo);
     const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
     data.value = transfer.packet;
     code.value = transfer.code;
-    page.click('Finish pairing');
+    page.click('Connect');
     expect([data.value, code.value]).toEqual(['', '']);
     expect(page.status().textContent).toBe('Checking access with Google…');
     await vi.waitFor(() => expect(page.rows()[0].text).toBe('Connected on this device.'));
     expect(page.saved.get('drive-image-viewer-google-grant')).toBe(JSON.stringify(demo));
+    expect(page.root.querySelector('input')).toBeNull();
   });
-  it('clears typed values when the page closes', () => {
-    const page = open(false, false);
-    const field = page.field('Encrypted data');
-    field.value = 'typed';
-    page.tab.close();
-    expect(field.value).toBe('');
-    expect(page.root.childElementCount).toBe(0);
+  it.each(['switch', 'close', 'pagehide'])('clears both typed values on %s', way => {
+    const page = enterCode();
+    const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
+    data.value = 'typed';
+    code.value = 'private';
+    page.click('Show code');
+    if (way === 'switch') page.click(scan);
+    else if (way === 'pagehide') {
+      page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
+      expect([data.value, code.value]).toEqual(['', '']);
+      expect(page.root.querySelector('input')).toBeNull();
+      page.tab.open();
+    } else {
+      page.tab.close();
+      expect(page.root.childElementCount).toBe(0);
+      page.tab.open();
+    }
+    expect([data.value, code.value]).toEqual(['', '']);
+    expect(page.root.querySelector('input')).toBeNull();
+    page.click(manual);
+    expect(page.field('Pairing code').type).toBe('password');
+    expect(page.field('Encrypted data').value).toBe('');
+  });
+  it.each(['switch', 'close', 'pagehide'])('does not store a late response after %s during manual connection', async way => {
+    const page = enterCode();
+    let answer!: (result: object) => void;
+    ui.request.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const transfer = await seal(demo);
+    page.field('Encrypted data').value = transfer.packet;
+    page.field('Pairing code').value = transfer.code;
+    page.field('Pairing code').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await vi.waitFor(() => expect(ui.request).toHaveBeenCalledOnce());
+    if (way === 'switch') page.click(scan);
+    else if (way === 'pagehide') page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
+    else page.tab.close();
+    answer({ status: 200, json: response().data });
+    await settle();
+    expect(page.saved.size).toBe(0);
+    expect(page.root.querySelector('input')).toBeNull();
   });
   it('signs in from the chosen file and reports a wrong file', async () => {
     host.signIn.mockResolvedValue({ code: 'example-code', redirect: 'http://127.0.0.1:8101/', verifier: 'example' });
@@ -340,40 +420,152 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(page.rows()[3].buttons).toEqual(['Choose JSON and sign in']);
     expect(page.status().textContent).toBe('');
   });
-  it('shows pairing details under the pairing row until they are hidden', async () => {
+  async function manualMac() {
     const page = open(true);
-    page.click('Start pairing');
-    await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
-    await settle();
-    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Scan with your iPhone or iPad',
-      'Pair without scanning', 'Encrypted data', 'Pairing code',
-      'Disconnect this device', 'Image size in notes', 'Try the demo']);
-    expect(page.rows()[1].buttons).toEqual(['Hide pairing details']);
+    page.click('Show QR code');
+    await vi.waitFor(() => expect(page.find(manual)).toBeDefined());
+    page.click(manual);
+    return page;
+  }
+  it('shows a two-line key and copies usable encrypted data, without a fallback field', async () => {
+    const page = await manualMac();
+    expect(page.root.querySelector('textarea')).toBeNull();
+    const panel = page.rows()[1].el;
+    for (const text of ['Connect with a code', 'Copy the encrypted data, then paste it on your iPhone or iPad',
+      'Type this code on your iPhone or iPad', 'Never share or screenshot it.', scan]) {
+      expect(panel.textContent).toContain(text);
+    }
+    expect(panel.textContent).not.toContain('Scan to connect');
     page.click('Copy encrypted data');
     await settle();
     const packet = copied.mock.calls[0][0];
-    const code = page.root.querySelector('.div-auth-key')!.textContent!;
+    const code = panel.querySelector('.div-auth-key')!.textContent!;
+    expect(code.split('\n')).toHaveLength(2);
+    for (const line of code.split('\n')) expect(line).toMatch(/^[A-F0-9]{4}(-[A-F0-9]{4}){3}$/);
     expect(await unseal(packet, code)).toEqual(demo);
-    expect(page.root.textContent).toContain('Copied. Paste it into Encrypted data on your iPhone or iPad.');
-    expect(page.root.querySelector('textarea')!.value).toBe(packet);
-    page.click('Hide pairing details');
+    expect(panel.textContent).toContain('Copied. Paste it into Encrypted data on your iPhone or iPad.');
+    expect(page.root.querySelector('textarea')).toBeNull();
+    page.click('Done');
     expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
-    expect(page.rows()[1].buttons).toEqual(['Start pairing']);
+    expect(page.rows()[1].buttons).toEqual(['Show QR code']);
   });
-  it('removes expired pairing details and says how to start again', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    const page = open(true);
-    page.click('Start pairing');
-    await vi.waitFor(() => expect(page.root.querySelector('.div-auth-key')).not.toBeNull());
-    await vi.advanceTimersByTimeAsync(PAIR_TTL);
+  it.each(['Done', 'disconnect', 'close', 'switch', 'expired', 'pagehide'])('selects the data only on copy failure and clears it on %s', async way => {
+    vi.useFakeTimers();
+    const page = await manualMac();
+    copied.mockRejectedValueOnce(new Error('clipboard unavailable'));
+    expect(page.root.querySelector('textarea')).toBeNull();
+    page.click('Copy encrypted data');
+    await vi.waitFor(() => expect(page.root.querySelector('textarea')).not.toBeNull());
+    const field = page.root.querySelector('textarea')!;
+    const key = page.root.querySelector('.div-auth-key')!;
+    expect(key.textContent).toBeTruthy();
+    const packet = copied.mock.calls[0][0];
+    expect(field.value).toBe(packet);
+    expect(field.readOnly).toBe(true);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, packet.length]);
+    expect(page.root.textContent).toContain('Could not copy. Select the text and copy it manually.');
+    if (way === 'Done') page.click('Done');
+    if (way === 'disconnect') { page.click('Disconnect'); page.click('Disconnect'); }
+    if (way === 'close') page.tab.close();
+    if (way === 'pagehide') page.root.ownerDocument.defaultView!.dispatchEvent(new Event('pagehide'));
+    if (way === 'expired') await vi.advanceTimersByTimeAsync(PAIR_TTL);
+    if (way === 'switch') {
+      page.click(scan);
+      await vi.waitFor(() => expect(page.root.querySelector('canvas')).not.toBeNull());
+      page.click('Done');
+    }
+    expect(field.value).toBe('');
+    expect(key.textContent).toBe('');
     expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
-    expect(page.status().textContent).toBe('Pairing details expired. Select Start pairing to try again.');
+    await vi.advanceTimersByTimeAsync(0); // jsdom queues a selectionchange event after focus().
+    expect(vi.getTimerCount()).toBe(0);
   });
-  it('disconnects this device', () => {
-    const page = open(true);
+  it('clears the selected data after a successful retry', async () => {
+    const page = await manualMac();
+    copied.mockRejectedValueOnce(new Error('clipboard unavailable'));
+    page.click('Copy encrypted data');
+    await settle();
+    const field = page.root.querySelector('textarea')!;
+    expect(field.value).toBeTruthy();
+    page.click('Copy encrypted data');
+    await settle();
+    expect(copied.mock.calls[1][0]).toBe(copied.mock.calls[0][0]);
+    expect(field.value).toBe('');
+    expect(page.root.querySelector('textarea')).toBeNull();
+    expect(page.root.textContent).toContain('Copied.');
+  });
+  it('ignores a late copy failure when the panel has closed', async () => {
+    let reject!: (reason: Error) => void;
+    copied.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    const page = await manualMac();
+    page.click('Copy encrypted data');
+    page.click('Done');
+    reject(new Error('clipboard unavailable'));
+    await settle();
+    expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
+    expect(page.root.textContent).not.toContain('Could not copy');
+  });
+  it('counts down the original ten minutes and creates fresh details on request after expiry', async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    const page = await manualMac();
+    const key = () => page.root.querySelector('.div-auth-key')?.textContent;
+    const original = key();
+    expect(original).toBeTruthy();
+    expect(page.root.textContent).toContain('Works for 10:00 more. Never share or screenshot it.');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.root.textContent).toContain('Works for 9:59 more. Never share or screenshot it.');
+    await vi.advanceTimersByTimeAsync(started + PAIR_TTL - Date.now() - 1);
+    expect(key()).toBe(original);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
+    expect(page.root.textContent).toContain('This code expired');
+    expect(vi.getTimerCount()).toBe(0);
+    page.click('Show new code');
+    await vi.waitFor(() => expect(key()).toBeTruthy());
+    expect(key()).not.toBe(original);
+    expect(page.root.textContent).toContain('Works for 10:00 more.');
+  });
+  it.each([true, false])('confirms disconnect in the first row on desktop=%s', desktop => {
+    const page = open(true, desktop);
+    const stored = () => page.saved.get('drive-image-viewer-google-grant');
+    expect(page.find('Disconnect')!.matches('.mod-warning, .mod-cta')).toBe(false);
     page.click('Disconnect');
-    expect(page.saved.get('drive-image-viewer-google-grant')).toBe('');
-    expect(page.rows()[0].text).toBe('Not connected on this device.');
+    const first = page.rows()[0];
+    const message = desktop
+      ? 'You will need your JSON file to connect again. Other paired devices stay connected.'
+      : 'You will need your Mac to connect again. Other devices stay connected.';
+    expect(first.title).toBe(desktop ? 'Disconnect this Mac?' : 'Disconnect this device?');
+    expect(first.text).toBe(message + ' To remove access on all devices, open your Google Account.');
+    expect(first.el.querySelector('a')!.href).toBe('https://myaccount.google.com/connections');
+    expect(first.buttons.sort()).toEqual(['Cancel', 'Disconnect']);
+    expect(page.find('Disconnect')!.classList.contains('mod-warning')).toBe(true);
+    expect(document.activeElement).toBe(page.find('Cancel'));
+    expect(stored()).toBe(JSON.stringify(demo));
+    expect(controller!.connected()).toBe(true);
+    const discarded = page.find('Disconnect')!;
+    discarded.dispatchEvent(new MouseEvent('click', { detail: 2 }));
+    expect(stored()).toBe(JSON.stringify(demo));
+    const cancel = page.find('Cancel')!;
+    page.click('Cancel');
+    discarded.click();
+    expect(page.rows()[0]).toMatchObject({ title: 'Google Drive', buttons: ['Disconnect'] });
+    expect(stored()).toBe(JSON.stringify(demo));
+    page.click('Disconnect');
+    const closed = page.find('Disconnect')!;
+    cancel.click();
+    expect(page.find('Disconnect')).toBe(closed);
+    page.tab.close();
+    closed.click();
+    expect(stored()).toBe(JSON.stringify(demo));
+    page.tab.open();
+    expect(page.rows()[0]).toMatchObject({ title: 'Google Drive', buttons: ['Disconnect'] });
+    page.click('Disconnect');
+    expect(stored()).toBe(JSON.stringify(demo));
+    page.click('Disconnect');
+    expect(stored()).toBe('');
+    expect(controller!.connected()).toBe(false);
+    expect(page.rows()[0].text).toBe(desktop ? 'Not connected on this device.' : 'Not connected');
   });
   it('offers the demo link as a row', async () => {
     const page = open(false);
@@ -386,12 +578,18 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     expect(page.root.textContent).toContain('Copied. Paste the link on a blank line in a note.');
   });
   it('leaves colours to the theme and avoids raw HTML and inline styles', () => {
-    expect(read('src/auth.css').match(/^.*color:.*$/gm)).toEqual([
-      '.div-auth .div-auth-status.div-auth-error { color: var(--text-error); }']);
-    for (const file of ['src/auth.ts', 'src/pair-qr.ts']) expect(read(file)).not.toMatch(/innerHTML|\.style\b/);
+    const css = read('src/auth.css');
+    expect(css).toMatch(/\.div-auth-error\s*\{[^}]*color:\s*var\(--text-error\)/);
+    expect(css).not.toMatch(/#[a-fA-F0-9]{3,8}\b|(?:rgba?|hsla?)\(/);
+    for (const [, colour] of css.matchAll(/(?:^|[;{])\s*color:\s*([^;}]+)/gm)) {
+      if (colour.startsWith('color-mix(')) {
+        expect(colour.trim()).toBe('color-mix(in srgb, var(--text-accent) 65%, var(--text-normal))');
+      } else expect(colour.trim()).toMatch(/^(var\(--[\w-]+\)|inherit|currentColor)$/);
+    }
+    for (const file of ['src/auth.ts', 'src/pair-qr.ts', 'src/pair-panel.ts']) expect(read(file)).not.toMatch(/innerHTML|\.style\b/);
   });
   it('names iPhone or iPad wherever the interface names the paired device', () => {
-    for (const file of ['src/auth.ts', 'src/auth-core.ts', 'src/auth-state.ts', 'src/pair-qr.ts']) {
+    for (const file of ['src/auth.ts', 'src/auth-core.ts', 'src/auth-state.ts', 'src/pair-qr.ts', 'src/pair-panel.ts']) {
       expect(read(file)).not.toMatch(/iPhone(?! or iPad)/);
     }
   });
@@ -416,9 +614,9 @@ describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
     const count = () => page.root.querySelectorAll('*').length;
     const before = count();
     for (let i = 0; i < 3; i++) {
-      page.click('Start pairing');
-      await vi.waitFor(() => expect(page.find('Hide pairing details')).toBeDefined());
-      page.click('Hide pairing details');
+      page.click('Show QR code');
+      await vi.waitFor(() => expect(page.find('Done')).toBeDefined());
+      page.click('Done');
     }
     expect(count()).toBe(before);
     page.tab.close();
@@ -449,7 +647,7 @@ describe('Settings search', () => {
     tab.open();
     const page = [...tab.containerEl.querySelectorAll('.setting-item')].map(el => [
       el.querySelector('.setting-item-name')!.textContent, el.querySelector('.setting-item-description')!.textContent]);
-    expect(page.length).toBeGreaterThan(3);
+    expect(page.length).toBe(desktop ? (connected ? 4 : 6) : 3);
     const [group, ...more] = tab.getSettingDefinitions();
     expect(more).toEqual([]);
     expect(group.items.map(item => [item.name, plain(item.desc)])).toEqual(page);

@@ -18,6 +18,16 @@ if(shots)await mkdir(shots,{recursive:true});
 const chrome=':root{--background-primary:white;--background-secondary:#f6f6f6;--text-normal:#272729;--text-muted:#515255;--text-error:#aa3838;--radius-m:10px;--font-ui-medium:15px;--background-modifier-border:#d7d7db;--text-accent:#6554b9}*{box-sizing:border-box}body{margin:0;color:var(--text-normal);font:16px/1.55 system-ui,sans-serif} main{margin:0 auto;max-width:750px;padding:20px} h2{font-size:18px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #eee}h3{font-size:17px} code{font-size:13px;background:#f4f4f6;padding:5px;border-radius:6px}input,button,select{font:inherit;border-radius:7px;border:1px solid #d3d3da;background:white;padding:6px 12px;color:inherit}select{appearance:none;padding-right:30px;background:white url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'10\' height=\'6\' fill=\'none\' stroke=\'%23515255\' stroke-width=\'1.5\'%3E%3Cpath d=\'M1 1l4 4 4-4\'/%3E%3C/svg%3E") no-repeat right 11px center}button{font-size:14px;font-weight:500}.mod-cta{background:#6554b9;color:white;border-color:#6554b9}a{color:#6153b4;overflow-wrap:anywhere}.cm-editor{height:580px;max-width:100%}.cm-scroller{overflow:auto!important}.cm-line{line-height:26px}.cm-content{font:15px system-ui;overflow-wrap:anywhere;white-space:pre-wrap!important}#reading p{margin:0}.modal{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:20px;border-radius:14px;background:white;box-shadow:0 8px 40px rgb(0 0 0/25%),0 0 0 100vmax rgb(0 0 0/35%)}.modal h3{margin:0 0 8px}.modal .setting-item{background:none;padding:8px 0 0;margin:0}';
 // Close to Obsidian's default setting rows: cards with a muted description, stacked when narrow.
 const rows='.setting-item{position:relative;display:flex;align-items:flex-start;row-gap:12px;border-radius:12px;background:#f6f6f6;padding:16px;margin-bottom:8px}.setting-item-heading{background:none;padding:12px 0 4px;margin-bottom:4px}.setting-item-info{flex:1 1 auto;min-width:0;margin-inline-end:16px}.setting-item-name{color:var(--text-normal);font-size:15px;line-height:1.3}.setting-item-heading .setting-item-name{font-weight:600}.setting-item-description{color:var(--text-muted);font-size:13px;line-height:1.3;padding-top:4px;overflow:hidden}.setting-item-description:empty,.setting-item-control:empty{display:none}.setting-item-description code{background:#e9e9ec;padding:0 3px 2px}.setting-item-control{flex:1 1 auto;display:flex;justify-content:flex-end;align-items:center;gap:8px}.setting-item-control button{white-space:nowrap}.mod-warning{background:#c93a3a;color:white;border-color:#c93a3a}@media(max-width:400px){.setting-item:not(.setting-item-heading){flex-direction:column}.setting-item:not(.setting-item-heading) .setting-item-info{margin-inline-end:0;align-self:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control{width:100%;justify-content:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control :is(button,input){width:100%;max-width:100%}}';
+// The same setting components are exercised in both themes.
+const themes=`
+:root{--text-on-accent:#fff;--font-ui-small:13px;--font-ui-smaller:12px;--font-ui-large:18px;--font-monospace:monospace;--radius-s:7px;--interactive-accent:#6554b9;--background-modifier-hover:#e6e6ea}
+.theme-dark{color-scheme:dark;--text-normal:#dfdfe3;--text-muted:#b0b0b7;--text-error:#ff8585;--background-primary:#1e1e1e;--background-secondary:#2b2b2b;--background-modifier-border:#505054;--background-modifier-hover:#434348;--text-accent:#b6a7ff;background:var(--background-primary)}
+.theme-dark h2{border-color:var(--background-modifier-border)}
+.theme-dark :is(.setting-item,.setting-item-description code,code){background:var(--background-secondary)}
+.theme-dark :is(input,textarea,button:not(.mod-cta,.mod-warning),select,.modal){background-color:var(--background-primary);border-color:var(--background-modifier-border)}
+.theme-dark a{color:var(--text-accent)}
+.theme-dark .modal .setting-item{background:transparent}
+`;
 async function shell(browser,width,phone,login=false,modern=false){
  const p=await browser.newPage({viewport:{width,height:880},isMobile:phone,hasTouch:phone,deviceScaleFactor:1});
  const errors=[],said=[];p.on('console',m=>said.push(m.text()));p.on('pageerror',e=>{console.warn(e.message.slice(0,120));errors.push(e.message.slice(0,150))});
@@ -35,7 +45,7 @@ async function shell(browser,width,phone,login=false,modern=false){
  await p.goto('https://fixture.invalid/');
  await p.evaluate(name=>{document.querySelector('h2').textContent=name},pluginName);
  await p.evaluate(([phone,modern])=>{window.phone=phone;window.modern=modern;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.lastCopy=t}}})},[phone,modern]);
- await p.addStyleTag({content:chrome+rows+'\n'+styles});
+ await p.addStyleTag({content:chrome+rows+themes+'\n'+styles});
  for(const content of [fixture,bundle])await p.addScriptTag({content});
  await p.evaluate(login=>window.qa.boot(login),login);
  return {p,said,async close(){await p.evaluate(()=>window.qa.close());await p.close();assert.deepEqual(errors,[])}};
@@ -59,7 +69,32 @@ async function checkWidth(p){
  }));
 }
 const noOverflow=p=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
-const tallEnough=p=>p.evaluate(()=>[...document.querySelectorAll('.div-auth :is(button,select,summary)')].filter(b=>b.checkVisibility()).every(b=>b.getBoundingClientRect().height>=44));
+const tallEnough=p=>p.evaluate(()=>[...document.querySelectorAll('.div-auth :is(button,select,input,textarea)')].filter(b=>b.checkVisibility()).every(b=>{
+ const rect=b.getBoundingClientRect();return rect.width>=44&&rect.height>=44;
+}));
+const action=(p,name)=>p.getByRole('button',{name,exact:true});
+const manual="Can't scan? Use a code instead",scan='Scan a QR code instead';
+async function settingsShot(p,label,modal=false){
+ for(const theme of ['light','dark']){
+  await p.evaluate(theme=>document.documentElement.className='theme-'+theme,theme);
+  assert(await noOverflow(p),label+' overflows in '+theme);
+  assert(await tallEnough(p),label+' control smaller than 44px in '+theme);
+  const file=label+(theme==='dark'?'-dark':'');
+  if(modal){
+   if(shots)await p.screenshot({path:shots+'/'+file+'.png',animations:'disabled'});
+  }else await shot(p,file);
+ }
+ await p.evaluate(()=>document.documentElement.className='theme-light');
+}
+async function measure(p,label){
+ const summary=await p.evaluate(()=>{
+  const rows=[...document.querySelectorAll('.div-auth > .setting-item,.div-auth > .setting-items > .setting-item')];
+  const group=rows.slice(0,rows.findIndex(row=>row.querySelector('.setting-item-name').innerText==='Image size in notes'));
+  const height=group.at(-1).getBoundingClientRect().bottom-group[0].getBoundingClientRect().top;
+  return {height:Math.round(height),buttons:group.flatMap(row=>[...row.querySelectorAll('button,summary')].filter(el=>el.checkVisibility())).length};
+ });
+ console.log(label,summary);
+}
 async function checkSetup(browser,width,phone,label,modern){
  const s=await shell(browser,width,phone,false,modern), p=s.p;
  await p.evaluate(()=>qa.showTab());
@@ -67,17 +102,47 @@ async function checkSetup(browser,width,phone,label,modern){
  assert(await noOverflow(p));
  assert(await tallEnough(p));
  assert(await p.evaluate(()=>[...document.querySelectorAll('.div-auth button')].filter(b=>!b.hidden).every(b=>b.getBoundingClientRect().height>=44)));
- if(phone&&width<=400)assert(await p.locator('.div-auth-field input').evaluateAll(all=>all.length===2&&all.every(el=>el.getBoundingClientRect().width>=el.closest('.setting-item').clientWidth-33)));
- await shot(p,label);
+ if(phone){
+  assert.equal(await p.locator('#settings input').count(),0);
+  if(modern)await measure(p,label);
+ }
+ await settingsShot(p,label);
+ if(phone){
+  const device=label.slice('setup-'.length);
+  await action(p,manual).tap();
+  await settingsShot(p,'manual-'+device);
+  const encrypted=p.getByLabel('Encrypted data',{exact:true}),key=p.getByLabel('Pairing code',{exact:true});
+  if(width<=400)assert(await p.locator('.div-auth input').evaluateAll(all=>all.length===2&&all.every(el=>el.getBoundingClientRect().width>=el.closest('.setting-item').clientWidth-80)));
+  await encrypted.fill('synthetic');
+  await key.fill('ABCD');
+  const eye=action(p,'Show code');
+  assert(await eye.locator('svg').isVisible());
+  const icon=await eye.boundingBox(),field=await key.boundingBox();
+  assert(icon.x>=field.x&&icon.x+icon.width<=field.x+field.width+1);
+  await eye.tap();
+  assert.equal(await key.getAttribute('type'),'text');
+  await settingsShot(p,'revealed-code-'+device);
+  await action(p,'Hide code').tap();
+  assert.equal(await key.getAttribute('type'),'password');
+  await action(p,scan).tap();
+  assert.equal(await p.locator('#settings input').count(),0);
+  await action(p,manual).tap();
+  assert.equal(await key.inputValue()+await encrypted.inputValue(),'');
+  await action(p,'Connect').tap();
+  await p.locator('.div-auth-error').waitFor();
+  await settingsShot(p,'missing-code-'+device);
+  await encrypted.fill('synthetic');
+  await key.fill('ABCD');
+  await action(p,'Connect').tap();
+  await p.getByText(/encrypted data or pairing code is incorrect/).waitFor();
+  assert.equal(await key.inputValue()+await encrypted.inputValue(),'');
+  await settingsShot(p,'wrong-code-'+device);
+ }
  await p.getByLabel('Image size in notes').selectOption('Large');
  assert.deepEqual(await p.evaluate(()=>qa.saved),[{imageSize:'large'}]);
  await btn(p,'Copy demo link').click();
  assert.equal(await p.evaluate(()=>window.lastCopy),offline);
- if(phone){
-  await btn(p,'Finish pairing').click();
-  await p.locator('.div-auth-error').waitFor();
-  if(await btn(p,'Show code').count()){await btn(p,'Show code').click();await btn(p,'Hide code').click()}
- }else{
+ if(!phone){
   const f=p.waitForEvent('filechooser');
   await btn(p,'Choose JSON and sign in').click();
   await (await f).setFiles({name:'wrong.json',mimeType:'application/json',buffer:Buffer.from('{}')});
@@ -350,32 +415,76 @@ async function readQr(p,canvas){
  },[...shot]);
  return jsQR(new Uint8ClampedArray(image.data),image.width,image.height,{inversionAttempts:'dontInvert'})?.data;
 }
+async function checkDisconnect(p,kind){
+ const connected=()=>p.evaluate(()=>[...qa.secretMap.values()].some(Boolean));
+ const button=action(p,'Disconnect');
+ // The second press lands at the original coordinates, even as the row changes.
+ const original=await button.boundingBox();
+ const x=original.x+original.width/2,y=original.y+original.height/2;
+ if(await p.evaluate(()=>window.phone)){
+  await p.touchscreen.tap(x,y);await p.touchscreen.tap(x,y);
+ }else{
+  // Independent clicks avoid relying on browser-specific click counts.
+  await p.mouse.click(x,y);await p.mouse.click(x,y);
+ }
+ assert(await connected(),kind+' disconnected on an accidental double press');
+ if(await action(p,'Cancel').count())await action(p,'Cancel').click();
+ await button.click();
+ assert(await connected());
+ assert(await action(p,'Cancel').evaluate(el=>el===document.activeElement));
+ assert(await button.evaluate(el=>el.classList.contains('mod-warning')));
+ assert.equal(await p.getByRole('link',{name:'Google Account'}).getAttribute('href'),'https://myaccount.google.com/connections');
+ await settingsShot(p,'disconnect-'+kind);
+ await p.keyboard.press('Enter');
+ assert(await connected());
+ assert.equal(await action(p,'Cancel').count(),0);
+ await button.click();
+ await button.click();
+ assert(!await connected());
+}
 async function checkScan(maker,scanner,width,modern,kind){
- const mac=await shell(maker,width,false,true,modern),device=await shell(scanner,kind==='tablet'?768:375,true,false,modern);
+ const phone=kind==='mac'?'phone':kind==='narrow'?'small-phone':kind;
+ const desktop=kind==='mac'?kind:'mac-'+width;
+ const mac=await shell(maker,width,false,true,modern),device=await shell(scanner,kind==='mac'?375:width,true,false,modern);
  const a=mac.p,b=device.p;
+ await a.clock.install();
  await a.evaluate(()=>qa.showTab());await b.evaluate(()=>qa.showTab());
- await btn(a,'Start pairing').click();
- const show=btn(a,'Show QR code');await show.waitFor();
  assert.equal(await a.locator('canvas').count(),0);
- assert(await tallEnough(a));
- await shot(a,'pair-hidden-'+kind);
+ await settingsShot(a,'connected-'+desktop);
+ await measure(a,'connected-'+desktop);
+ const show=action(a,'Show QR code');
  await show.click();
- const canvas=a.getByLabel('Pairing QR code');
- assert((await canvas.boundingBox()).width>=240);
- assert(await noOverflow(a));
+ const canvas=a.getByLabel('Pairing QR code'),steps=action(a,manual);
+ await canvas.waitFor();
+ await measure(a,'pair-'+desktop);
+ const qr=await canvas.boundingBox(),text=await steps.boundingBox();
+ if(kind==='mac'){
+  const panel=a.locator('.div-auth-pair .div-auth-panel');
+  const padding=(await a.locator('main').boundingBox()).width-(await panel.boundingBox()).width;
+  for(const edge of [520,519]){
+   await a.setViewportSize({width:edge+padding,height:880});
+   assert.equal((await panel.boundingBox()).width,edge);
+   const left=await steps.boundingBox(),right=await canvas.boundingBox();
+   assert(edge===520?left.x+left.width<=right.x:left.y+left.height<=right.y);
+  }
+  await a.setViewportSize({width,height:880});
+ }
+ assert(qr.width>=(width>=352?280:240));
+ if(width>=768)assert(text.x+text.width<=qr.x);
+ else assert(text.y+text.height<=qr.y);
+ await settingsShot(a,'pair-'+desktop);
  const link=await readQr(a,canvas);
  assert(link?.startsWith('obsidian://drive-image-viewer?v=1&p=DIV1.'),'The QR code on screen cannot be read');
- await shot(a,'pair-'+kind);
- await btn(a,'Hide QR code').click();
- assert.equal(await a.locator('canvas').count(),0);
+ await a.evaluate(()=>document.documentElement.className='theme-dark');
+ assert(await readQr(a,canvas)===link,'Dark theme QR code cannot be read');
+ await a.evaluate(()=>document.documentElement.className='theme-light');
  // Cancel first, then connect.
  await b.evaluate(link=>qa.scan(link),link);
  await btn(b,'Cancel').click();
  assert.deepEqual(await b.evaluate(()=>[qa.traffic.length,qa.secretMap.size,qa.saved.length]),[0,0,0]);
  await b.evaluate(link=>qa.scan(link),link);
- assert(await noOverflow(b)&&await tallEnough(b));
- if(shots&&kind!=='narrow')await b.screenshot({path:shots+'/confirm-'+(kind==='mac'?'phone':kind)+'.png',animations:'disabled'});
- await btn(b,'Connect').click();
+ await settingsShot(b,'confirm-'+phone,true);
+ await action(b,'Connect').click();
  await btn(b,'Disconnect').waitFor();
  assert.equal(await b.locator('.modal').count(),0);
  assert.deepEqual(await b.evaluate(()=>[qa.traffic,qa.notices]),[['oauth'],['Connected to Google Drive.']]);
@@ -383,8 +492,85 @@ async function checkScan(maker,scanner,width,modern,kind){
  await a.evaluate(link=>qa.scan(link),link);
  assert.deepEqual(await b.evaluate(()=>qa.notices.slice(1)),['This device is already connected. Disconnect it in the plugin settings first.']);
  assert.deepEqual(await a.evaluate(()=>qa.notices),['Scan this code with your iPhone or iPad.']);
+ await settingsShot(b,'paired-'+phone);
+ await a.clock.fastForward(120000);
+ await a.getByText('The code is hidden',{exact:true}).waitFor();
+ assert.equal(await canvas.count(),0);
+ const placeholder=await a.locator('.div-auth-hidden').boundingBox();
+ assert(Math.abs(qr.width-placeholder.width)<1&&Math.abs(qr.height-placeholder.height)<1);
+ await settingsShot(a,'hidden-'+desktop);
+ await show.click();
+ await canvas.waitFor();
+ const fresh=await readQr(a,canvas);
+ assert(fresh&&fresh!==link);
+ await steps.click();
+ assert.equal(await canvas.count(),0);
+ assert(await a.locator('.div-auth-key').evaluate(el=>Math.abs(el.getBoundingClientRect().height-2*parseFloat(getComputedStyle(el).lineHeight))<1),'Pairing key does not fit on two lines');
+ await settingsShot(a,'manual-'+desktop);
+ const copy=action(a,'Copy encrypted data');
+ assert.equal(await a.locator('textarea').count(),0);
+ await a.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('Offline clipboard')}});
+ await copy.click();
+ const fallback=a.locator('textarea');
+ await fallback.waitFor();
+ assert(await fallback.evaluate(el=>el.readOnly&&el.value.startsWith('DIV1.')&&el.selectionStart===0&&el.selectionEnd===el.value.length));
+ await settingsShot(a,'copy-failed-'+desktop);
+ await a.clock.fastForward(600000);
+ await a.getByText('This code expired',{exact:true}).waitFor();
+ assert.equal(await a.locator('textarea,.div-auth-key').count(),0);
+ await settingsShot(a,'expired-'+desktop);
+ await action(a,'Show new code').click();
+ await copy.waitFor();
+ await action(a,scan).click();
+ await canvas.waitFor();
+ await action(a,'Done').click();
+ assert.equal(await canvas.count(),0);
+ await checkDisconnect(a,desktop);
+ await checkDisconnect(b,phone);
+ // Reuse the synthetic link's details to check manual error recovery on a disconnected device.
+ const params=new URL(link).searchParams;
+ await action(b,manual).tap();
+ const submit=async()=>{
+  await b.getByLabel('Encrypted data',{exact:true}).fill(params.get('p'));
+  await b.getByLabel('Pairing code',{exact:true}).fill(params.get('c'));
+  await action(b,'Connect').tap();
+ };
+ await b.evaluate(()=>{qa.rejectAccess=true});
+ await submit();
+ await b.getByText(/Google access has expired or been revoked/).waitFor();
+ await settingsShot(b,'revoked-'+phone);
+ await b.evaluate(()=>{qa.rejectAccess=false});
+ await b.clock.setFixedTime(new Date(Date.now()+660000));
+ await submit();
+ await b.getByText(/pairing details expired/).waitFor();
+ await settingsShot(b,'expired-'+phone);
+ assert(!await b.evaluate(()=>[...qa.secretMap.values()].some(Boolean)));
  assert.deepEqual([...mac.said,...device.said],[]);
  await mac.close();await device.close();
+}
+async function checkFallback(browser){
+ const s=await shell(browser,1050,false,'long',true),p=s.p;
+ await p.evaluate(()=>qa.showTab());
+ // A deferred platform failure lets us inspect the pending and retry states.
+ await p.evaluate(()=>{
+  const native=crypto.subtle.encrypt;
+  crypto.subtle.encrypt=()=>new Promise((_,reject)=>{qa.fail=()=>{crypto.subtle.encrypt=native;reject(Error('Test failure'))}});
+ });
+ const show=action(p,'Show QR code');
+ await show.click();
+ await p.waitForFunction(()=>!!qa.fail);
+ assert(await show.isDisabled());
+ await settingsShot(p,'preparing-mac');
+ await p.evaluate(()=>qa.fail());
+ await p.locator('.div-auth-error').waitFor();
+ await settingsShot(p,'failed-mac');
+ await show.click();
+ await action(p,'Copy encrypted data').waitFor();
+ assert.equal(await p.locator('canvas').count(),0);
+ assert.equal(await action(p,scan).count(),0);
+ await settingsShot(p,'long-link-mac');
+ await action(p,'Done').click();
+ await s.close();
 }
 async function checkMedia(browser,phone){
  const s=await shell(browser,phone?390:960,phone,true),p=s.p;
@@ -444,25 +630,30 @@ try{
    console.log(kind,'passed');
  }
  await checkInspect(chromium,390,true);
- await checkScan(chromium,webkit,1050,false,'mac');
+ await checkSetup(webkit,320,true,'setup-small-phone',true);
+ await checkFallback(chromium);
+ await checkScan(chromium,webkit,1050,true,'mac');
  await checkScan(chromium,webkit,768,true,'tablet');
- await checkScan(chromium,webkit,375,true,'narrow');
+ await checkScan(chromium,webkit,320,false,'narrow');
  console.log('Scanning, sizes and inspection passed');
  const desktop=await shell(chromium,1000,false,true),mobile=await shell(webkit,390,true);
  const a=desktop.p,b=mobile.p;
  await a.evaluate(()=>qa.showTab());await b.evaluate(()=>qa.showTab());
- await btn(a,'Start pairing').click();await a.locator('.div-auth-manual summary').first().click();await btn(a,'Copy encrypted data').click();
+ await action(a,'Show QR code').click();await action(a,manual).click();await action(a,'Copy encrypted data').click();
+ await action(b,manual).tap();
  assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  const packet=await a.evaluate(()=>window.lastCopy);
- const key=await a.locator('.div-auth-key').textContent();
+ const key=(await a.locator('.div-auth-key').textContent()).replace(/\s+/g,'');
  assert(packet.startsWith('DIV1.')&&!packet.includes(key)&&!packet.includes('mock-long-session'));
  await b.locator('input[type=password]').first().fill(packet);
  await b.locator('input[type=password]').nth(1).fill(key);
- await btn(b,'Finish pairing').click();
+ await action(b,'Connect').tap();
  await btn(b,'Disconnect').waitFor();
  assert.deepEqual(await b.evaluate(()=>qa.traffic),['oauth']);
- await btn(a,'Hide pairing details').click();
+ await action(a,'Done').click();
  for(const p of [a,b]){
+   await btn(p,'Disconnect').click();
+   assert(await p.evaluate(()=>[...qa.secretMap.values()].some(Boolean)));
    await btn(p,'Disconnect').click();
    assert(!await p.evaluate(()=>[...qa.secretMap.values()].some(Boolean)));
  }
