@@ -1,23 +1,26 @@
 // Offline acceptance on bundled code. Obsidian UI, credentials and network are synthetic.
+// The QR code in the screenshots holds a made-up credential that opens nothing.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile, mkdir } from 'node:fs/promises';
 import { build } from 'esbuild';
-const require=createRequire(import.meta.url),pw=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const require=createRequire(import.meta.url),jsQR=require('jsqr'),pw=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const fixture=(await build({entryPoints:['scripts/host-fixture.js'],bundle:true,format:'iife',write:false})).outputFiles[0].text;
 const {name:pluginName}=JSON.parse(await readFile('manifest.json','utf8'));
 const bundle=await readFile('main.js','utf8'),styles=await readFile('styles.css','utf8');
 assert(!/\p{Script=Han}/u.test(bundle+styles), 'English release still includes Chinese UI text');
+assert(/qrcode-generator[^]{0,200}MIT License/.test(bundle), 'Missing third-party licence');
 assert(!/iPhone(?! or iPad)/.test(bundle), 'Interface text names iPhone without iPad');
 const offline='https://drive-preview.invalid/demo',synthetic='https://drive.google.com/file/d/ExampleDriveId0000001/view?usp=sharing';
+const large='https://drive.google.com/file/d/LargeDriveId0000001/view';
 const shots=process.env.SCREENSHOTS_DIR;
 if(shots)await mkdir(shots,{recursive:true});
-const chrome=':root{--background-primary:white;--background-secondary:#f6f6f6;--text-normal:#272729;--text-muted:#515255;--text-error:#aa3838;--radius-m:10px;--font-ui-medium:15px;--background-modifier-border:#d7d7db;--text-accent:#6554b9}*{box-sizing:border-box}body{margin:0;color:var(--text-normal);font:16px/1.55 system-ui,sans-serif} main{margin:0 auto;max-width:750px;padding:20px} h2{font-size:18px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #eee}h3{font-size:17px} code{font-size:13px;background:#f4f4f6;padding:5px;border-radius:6px}input,button{font:inherit;border-radius:7px;border:1px solid #d3d3da;background:white;padding:6px 12px;color:inherit}button{font-size:14px;font-weight:500}.mod-cta{background:#6554b9;color:white;border-color:#6554b9}a{color:#6153b4;overflow-wrap:anywhere}.cm-editor{height:580px;max-width:100%}.cm-scroller{overflow:auto!important}.cm-line{line-height:26px}.cm-content{font:15px system-ui;overflow-wrap:anywhere;white-space:pre-wrap!important}#reading p{margin:0}';
+const chrome=':root{--background-primary:white;--background-secondary:#f6f6f6;--text-normal:#272729;--text-muted:#515255;--text-error:#aa3838;--radius-m:10px;--font-ui-medium:15px;--background-modifier-border:#d7d7db;--text-accent:#6554b9}*{box-sizing:border-box}body{margin:0;color:var(--text-normal);font:16px/1.55 system-ui,sans-serif} main{margin:0 auto;max-width:750px;padding:20px} h2{font-size:18px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #eee}h3{font-size:17px} code{font-size:13px;background:#f4f4f6;padding:5px;border-radius:6px}input,button,select{font:inherit;border-radius:7px;border:1px solid #d3d3da;background:white;padding:6px 12px;color:inherit}select{appearance:none;padding-right:30px;background:white url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'10\' height=\'6\' fill=\'none\' stroke=\'%23515255\' stroke-width=\'1.5\'%3E%3Cpath d=\'M1 1l4 4 4-4\'/%3E%3C/svg%3E") no-repeat right 11px center}button{font-size:14px;font-weight:500}.mod-cta{background:#6554b9;color:white;border-color:#6554b9}a{color:#6153b4;overflow-wrap:anywhere}.cm-editor{height:580px;max-width:100%}.cm-scroller{overflow:auto!important}.cm-line{line-height:26px}.cm-content{font:15px system-ui;overflow-wrap:anywhere;white-space:pre-wrap!important}#reading p{margin:0}.modal{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:20px;border-radius:14px;background:white;box-shadow:0 8px 40px rgb(0 0 0/25%),0 0 0 100vmax rgb(0 0 0/35%)}.modal h3{margin:0 0 8px}.modal .setting-item{background:none;padding:8px 0 0;margin:0}';
 // Close to Obsidian's default setting rows: cards with a muted description, stacked when narrow.
 const rows='.setting-item{position:relative;display:flex;align-items:flex-start;row-gap:12px;border-radius:12px;background:#f6f6f6;padding:16px;margin-bottom:8px}.setting-item-heading{background:none;padding:12px 0 4px;margin-bottom:4px}.setting-item-info{flex:1 1 auto;min-width:0;margin-inline-end:16px}.setting-item-name{color:var(--text-normal);font-size:15px;line-height:1.3}.setting-item-heading .setting-item-name{font-weight:600}.setting-item-description{color:var(--text-muted);font-size:13px;line-height:1.3;padding-top:4px;overflow:hidden}.setting-item-description:empty,.setting-item-control:empty{display:none}.setting-item-description code{background:#e9e9ec;padding:0 3px 2px}.setting-item-control{flex:1 1 auto;display:flex;justify-content:flex-end;align-items:center;gap:8px}.setting-item-control button{white-space:nowrap}.mod-warning{background:#c93a3a;color:white;border-color:#c93a3a}@media(max-width:400px){.setting-item:not(.setting-item-heading){flex-direction:column}.setting-item:not(.setting-item-heading) .setting-item-info{margin-inline-end:0;align-self:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control{width:100%;justify-content:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control :is(button,input){width:100%;max-width:100%}}';
-async function shell(browser,width,phone,login=false){
+async function shell(browser,width,phone,login=false,modern=false){
  const p=await browser.newPage({viewport:{width,height:880},isMobile:phone,hasTouch:phone,deviceScaleFactor:1});
- const errors=[];p.on('pageerror',e=>{console.warn(e.message.slice(0,120));errors.push(e.message.slice(0,150))});
+ const errors=[],said=[];p.on('console',m=>said.push(m.text()));p.on('pageerror',e=>{console.warn(e.message.slice(0,120));errors.push(e.message.slice(0,150))});
  p.setDefaultTimeout(5000);
  await p.route('**/*',route=>{
    const url=route.request().url();
@@ -25,17 +28,17 @@ async function shell(browser,width,phone,login=false){
    if(url.startsWith('blob:https://fixture.invalid/'))return route.continue();
    // Native cards attempt the URL as a CSS background before the overlay mounts.
    // Respond offline even to that normal host request.
-   if([offline,synthetic,synthetic.replace('ExampleDriveId','NotFound0000'),'https://example.invalid/other.jpg'].includes(url)&&route.request().resourceType()==='image')
+   if([offline,synthetic,large,synthetic.replace('ExampleDriveId','NotFound0000'),'https://example.invalid/other.jpg'].includes(url)&&route.request().resourceType()==='image')
      return route.fulfill({status:404,body:''});
    errors.push('Unexpected external resource');return route.abort();
  });
  await p.goto('https://fixture.invalid/');
  await p.evaluate(name=>{document.querySelector('h2').textContent=name},pluginName);
- await p.evaluate(phone=>{window.phone=phone;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.lastCopy=t}}})},phone);
+ await p.evaluate(([phone,modern])=>{window.phone=phone;window.modern=modern;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.lastCopy=t}}})},[phone,modern]);
  await p.addStyleTag({content:chrome+rows+'\n'+styles});
  for(const content of [fixture,bundle])await p.addScriptTag({content});
  await p.evaluate(login=>window.qa.boot(login),login);
- return {p,async close(){await p.evaluate(()=>window.qa.close());await p.close();assert.deepEqual(errors,[])}};
+ return {p,said,async close(){await p.evaluate(()=>window.qa.close());await p.close();assert.deepEqual(errors,[])}};
 }
 async function shot(p,label){
  if(shots)await p.locator('main').screenshot({path:shots+'/'+label+'.png',animations:'disabled'});
@@ -55,14 +58,19 @@ async function checkWidth(p){
    return rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&rect.height>0;
  }));
 }
-async function checkSetup(browser,width,phone,label){
- const s=await shell(browser,width,phone), p=s.p;
+const noOverflow=p=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
+const tallEnough=p=>p.evaluate(()=>[...document.querySelectorAll('.div-auth :is(button,select,summary)')].filter(b=>b.checkVisibility()).every(b=>b.getBoundingClientRect().height>=44));
+async function checkSetup(browser,width,phone,label,modern){
+ const s=await shell(browser,width,phone,false,modern), p=s.p;
  await p.evaluate(()=>qa.showTab());
  assert(await p.locator('.div-auth').isVisible());
- assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert(await noOverflow(p));
+ assert(await tallEnough(p));
  assert(await p.evaluate(()=>[...document.querySelectorAll('.div-auth button')].filter(b=>!b.hidden).every(b=>b.getBoundingClientRect().height>=44)));
  if(phone&&width<=400)assert(await p.locator('.div-auth-field input').evaluateAll(all=>all.length===2&&all.every(el=>el.getBoundingClientRect().width>=el.closest('.setting-item').clientWidth-33)));
  await shot(p,label);
+ await p.getByLabel('Image size in notes').selectOption('Large');
+ assert.deepEqual(await p.evaluate(()=>qa.saved),[{imageSize:'large'}]);
  await btn(p,'Copy demo link').click();
  assert.equal(await p.evaluate(()=>window.lastCopy),offline);
  if(phone){
@@ -97,7 +105,10 @@ async function checkZoom(p,phone,root,tag,saveAs){
    return r.width>0&&r.height>0&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1;
  }));
  if(shots&&saveAs)await p.screenshot({path:shots+'/'+saveAs+'.png',animations:'disabled'});
- if(phone)await large.tap();else await p.keyboard.press('Escape');
+ // One tap leaves the view open. Then close it with the button or the keyboard.
+ await activate(large,phone);
+ assert(await large.isVisible());
+ if(phone)await p.getByLabel('Close image').tap();else await p.keyboard.press('Escape');
  await p.locator('dialog[open]').waitFor({state:'detached'});
  assert.deepEqual(await p.evaluate(()=>[qa.doc(),qa.traffic.length]),initial);
  assert.equal(p.context().pages().length,1);
@@ -137,6 +148,7 @@ async function checkEditor(browser,phone,label,width){
  await shot(p,label);
  await p.locator('#reading canvas').click();
  await p.locator('dialog canvas').click();
+ await p.getByLabel('Close image').click();
  await p.locator('#reading canvas').first().waitFor();
  await s.close();
 }
@@ -232,6 +244,148 @@ async function checkGallery(browser,width,phone,label){
  assert.equal(await p.evaluate(()=>qa.traffic.length),3);
  await s.close();
 }
+// Limits in CSS pixels, from the setting's three choices.
+async function checkSizes(browser,width,phone,kind){
+ const s=await shell(browser,width,phone,true),p=s.p;
+ // Tall enough to keep settings, Live Preview and Reading view on screen together.
+ await p.setViewportSize({width,height:3000});
+ const source=large+'\n'+'Line of text\n'.repeat(120);
+ await p.evaluate(doc=>qa.edit(doc,doc.indexOf('\n')+1),source);
+ await p.evaluate(()=>{document.querySelector('.cm-editor').style.height='820px'});
+ await p.evaluate(url=>qa.read(url),large);
+ await p.evaluate(()=>qa.showTab());
+ const live=p.locator('#editor .div-preview'),read=p.locator('#reading .div-preview');
+ await live.locator('img').waitFor();await read.locator('img').waitFor();
+ const media=await p.evaluate(()=>qa.traffic.length);
+ for(const [name,limit] of [['Medium',400],['Large',720],['Small',196],['Large',720]]){
+   await p.getByLabel('Image size in notes').selectOption(name);
+   for(const box of [live,read]){
+     const [img,room]=await box.evaluate(el=>[el.querySelector('img').getBoundingClientRect(),el.getBoundingClientRect()].map(b=>({w:b.width,h:b.height})));
+     // The photo is 4:3. It meets either the height limit or the width of the note.
+     const expected=Math.min(limit,room.w*.75);
+     assert(Math.abs(img.h-expected)<=1.5,`${kind} ${name}: ${img.h} instead of ${expected}`);
+     assert(Math.abs(img.w-img.h/.75)<=1.5&&img.w<=room.w+1);
+     assert(Math.abs(room.h-(name==='Small'?212:expected+16))<=1.5);
+   }
+   assert(await noOverflow(p));
+ }
+ assert.equal(await p.evaluate(()=>qa.traffic.length),media);
+ assert.equal(await p.evaluate(()=>qa.doc()),source);
+ // Release the photo by scrolling away. The page around it must not move.
+ const tall=await read.evaluate(el=>el.getBoundingClientRect().height);
+ await p.evaluate(()=>{document.querySelector('main').style.paddingBottom='4000px';scrollTo(0,99999)});
+ await read.locator('img').waitFor({state:'detached'});
+ assert(Math.abs(await read.evaluate(el=>el.getBoundingClientRect().height)-tall)<=1);
+ await s.close();
+}
+async function checkInspect(browser,width,phone){
+ const s=await shell(browser,width,phone,true),p=s.p;
+ await p.evaluate(url=>qa.edit(url+'\nEnd'),large);
+ const pic=p.locator('#editor img.div-preview-image');
+ await pic.waitFor();
+ if(!phone)await pic.hover();
+ await activate(p.locator('#editor .div-preview-magnify'),phone);
+ const img=p.locator('dialog[open] img');
+ await img.waitFor();
+ await p.waitForFunction(()=>document.querySelector('dialog img')?.naturalWidth===2560);
+ assert.equal(await pic.evaluate(el=>el.naturalWidth),1280);
+ assert.deepEqual(await p.evaluate(()=>qa.traffic),['oauth','metadata','thumbnail 1280','thumbnail 2560']);
+ const at=()=>img.evaluate(el=>{const b=el.getBoundingClientRect();return {left:b.left,top:b.top,width:b.width,height:b.height,scale:b.width/el.offsetWidth}});
+ const start=await at();
+ const near=(a,b,slack=1.5)=>assert(Math.abs(a-b)<=slack,`${a} is not near ${b}`);
+ // The same part of the photo stays under the finger or cursor.
+ const x=start.left+start.width*.6,y=start.top+start.height*.55,share=b=>[(x-b.left)/b.width,(y-b.top)/b.height];
+ if(phone){await p.touchscreen.tap(x,y);await p.touchscreen.tap(x,y)}
+ else await p.mouse.dblclick(x,y);
+ const double=await at();
+ near(double.scale,2.5,.01);near(share(double)[0],.6,.02);
+ if(!phone){
+   await p.mouse.move(x,y);
+   const before=share(await at());
+   await p.mouse.wheel(0,-200);
+   await p.waitForFunction(old=>document.querySelector('dialog img').getBoundingClientRect().width>old+5,double.width);
+   const wheel=await at();
+   near(share(wheel)[0],before[0],.02);near(share(wheel)[1],before[1],.02);
+   await p.mouse.down();await p.mouse.move(x-60,y-40,{steps:4});await p.mouse.up();
+   const moved=await at();
+   near(moved.left,wheel.left-60);near(moved.top,wheel.top-40);
+   await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(width-2,870,{steps:8});await p.mouse.move(2,870,{steps:2});await p.mouse.up();
+   const edge=await at();
+   assert(edge.left<=1&&edge.left+edge.width>=width-1&&edge.top<=1,'Dragged past the edge of the image');
+   assert(await img.isVisible(),'A drag closed the view');
+   await p.mouse.wheel(0,9000);
+   await p.waitForFunction(old=>Math.abs(document.querySelector('dialog img').getBoundingClientRect().width-old)<1,start.width);
+   await p.mouse.wheel(0,-9000);
+   await p.waitForFunction(old=>Math.abs(document.querySelector('dialog img').getBoundingClientRect().width-old*6)<2,start.width);
+   await p.mouse.wheel(0,9000);
+   await p.waitForFunction(old=>Math.abs(document.querySelector('dialog img').getBoundingClientRect().width-old)<1,start.width);
+   // The empty area beside or above the photo closes the view.
+   await p.mouse.click(start.left>4?start.left/2:width/2,start.left>4?440:start.top/2);
+ }else{
+   await p.touchscreen.tap(x,y);await p.touchscreen.tap(x,y);
+   near((await at()).scale,1,.01);
+   if(browser.browserType().name()==='chromium'){
+     // Real two-finger input. WebKit has no command for it.
+     const touch=await p.context().newCDPSession(p);
+     const send=(type,points)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([px,py],id)=>({x:px,y:py,id}))});
+     await send('touchStart',[[x-40,y],[x+40,y]]);
+     for(let gap=50;gap<=120;gap+=10)await send('touchMove',[[x-gap,y],[x+gap,y]]);
+     await send('touchEnd',[]);
+     const pinch=await at();
+     near(pinch.scale,3,.1);near(share(pinch)[0],.6,.02);
+     assert.equal(await p.evaluate(()=>visualViewport.scale),1);
+   }
+   await p.touchscreen.tap(width/2,12);
+ }
+ await p.locator('dialog[open]').waitFor({state:'detached'});
+ await s.close();
+}
+async function readQr(p,canvas){
+ const shot=await canvas.screenshot({animations:'disabled'});
+ const image=await p.evaluate(async bytes=>{
+   const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+   const cv=document.createElement('canvas');cv.width=bitmap.width;cv.height=bitmap.height;
+   const g=cv.getContext('2d');g.drawImage(bitmap,0,0);
+   return {data:[...g.getImageData(0,0,cv.width,cv.height).data],width:cv.width,height:cv.height};
+ },[...shot]);
+ return jsQR(new Uint8ClampedArray(image.data),image.width,image.height,{inversionAttempts:'dontInvert'})?.data;
+}
+async function checkScan(maker,scanner,width,modern,kind){
+ const mac=await shell(maker,width,false,true,modern),device=await shell(scanner,kind==='tablet'?768:375,true,false,modern);
+ const a=mac.p,b=device.p;
+ await a.evaluate(()=>qa.showTab());await b.evaluate(()=>qa.showTab());
+ await btn(a,'Start pairing').click();
+ const show=btn(a,'Show QR code');await show.waitFor();
+ assert.equal(await a.locator('canvas').count(),0);
+ assert(await tallEnough(a));
+ await shot(a,'pair-hidden-'+kind);
+ await show.click();
+ const canvas=a.getByLabel('Pairing QR code');
+ assert((await canvas.boundingBox()).width>=240);
+ assert(await noOverflow(a));
+ const link=await readQr(a,canvas);
+ assert(link?.startsWith('obsidian://drive-image-viewer?v=1&p=DIV1.'),'The QR code on screen cannot be read');
+ await shot(a,'pair-'+kind);
+ await btn(a,'Hide QR code').click();
+ assert.equal(await a.locator('canvas').count(),0);
+ // Cancel first, then connect.
+ await b.evaluate(link=>qa.scan(link),link);
+ await btn(b,'Cancel').click();
+ assert.deepEqual(await b.evaluate(()=>[qa.traffic.length,qa.secretMap.size,qa.saved.length]),[0,0,0]);
+ await b.evaluate(link=>qa.scan(link),link);
+ assert(await noOverflow(b)&&await tallEnough(b));
+ if(shots&&kind!=='narrow')await b.screenshot({path:shots+'/confirm-'+(kind==='mac'?'phone':kind)+'.png',animations:'disabled'});
+ await btn(b,'Connect').click();
+ await btn(b,'Disconnect').waitFor();
+ assert.equal(await b.locator('.modal').count(),0);
+ assert.deepEqual(await b.evaluate(()=>[qa.traffic,qa.notices]),[['oauth'],['Connected to Google Drive.']]);
+ await b.evaluate(link=>qa.scan(link),link);
+ await a.evaluate(link=>qa.scan(link),link);
+ assert.deepEqual(await b.evaluate(()=>qa.notices.slice(1)),['This device is already connected. Disconnect it in the plugin settings first.']);
+ assert.deepEqual(await a.evaluate(()=>qa.notices),['Scan this code with your iPhone or iPad.']);
+ assert.deepEqual([...mac.said,...device.said],[]);
+ await mac.close();await device.close();
+}
 async function checkMedia(browser,phone){
  const s=await shell(browser,phone?390:960,phone,true),p=s.p;
  await p.evaluate(url=>qa.edit('[Receipt]('+url+')'),synthetic);
@@ -277,19 +431,27 @@ const results=[];
 const chromium=await pw.chromium.launch({headless:true}),webkit=await pw.webkit.launch({headless:true});
 try{
  for(const [kind,b,w,m] of [['mac',chromium,1050,false],['tablet',webkit,768,true],['phone',webkit,375,true]]){
-   await checkSetup(b,w,m,'setup-'+kind);
+   await checkSetup(b,w,m,'setup-'+kind,false);
+   await checkSetup(b,w,m,'setup-modern-'+kind,true);
    await checkEditor(b,m,'demo-'+kind,w);
    await checkGallery(b,w,m,kind);
+   await checkSizes(b,w,m,kind);
+   await checkInspect(b,w,m);
    if(kind!=='tablet'){
      await checkDisclosure(b,m);
      results.push([kind,await checkMedia(b,m)]);
    }
    console.log(kind,'passed');
  }
+ await checkInspect(chromium,390,true);
+ await checkScan(chromium,webkit,1050,false,'mac');
+ await checkScan(chromium,webkit,768,true,'tablet');
+ await checkScan(chromium,webkit,375,true,'narrow');
+ console.log('Scanning, sizes and inspection passed');
  const desktop=await shell(chromium,1000,false,true),mobile=await shell(webkit,390,true);
  const a=desktop.p,b=mobile.p;
  await a.evaluate(()=>qa.showTab());await b.evaluate(()=>qa.showTab());
- await btn(a,'Start pairing').click();await btn(a,'Copy encrypted data').click();
+ await btn(a,'Start pairing').click();await a.locator('.div-auth-manual summary').first().click();await btn(a,'Copy encrypted data').click();
  assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  const packet=await a.evaluate(()=>window.lastCopy);
  const key=await a.locator('.div-auth-key').textContent();

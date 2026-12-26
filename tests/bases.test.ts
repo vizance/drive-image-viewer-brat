@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Plugin } from 'obsidian';
+import { enhance } from './obsidian-dom';
 import { registerBases } from '../src/bases';
 
 vi.mock('obsidian', () => ({ requestUrl: vi.fn() }));
@@ -207,6 +208,7 @@ describe('Native Bases covers', () => {
 
   it('handles popouts with their own document and prevents later work after unload', async () => {
     const frame = document.body.appendChild(document.createElement('iframe'));
+    enhance(frame.contentWindow as Window & typeof globalThis);
     const pop = cards(frame.contentDocument!);
     const cover = pop.card(demo);
     const f = fixture();

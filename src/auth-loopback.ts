@@ -1,3 +1,4 @@
+import { Platform } from 'obsidian';
 import { AuthError, callback, consentUrl, newProof, type Client } from './auth-core';
 
 const later = 'Could not start sign-in. Close other sign-in windows and try again.';
@@ -5,6 +6,7 @@ const stopped = 'Sign-in canceled.';
 
 /** Invoked from the desktop file chooser only. No Node imports on startup or mobile. */
 export async function signIn(client: Client, signal: AbortSignal, open: (url: string) => void | Promise<void>) {
+  if (!Platform.isDesktop) throw new AuthError(later);
   const proof = await newProof();
   if (signal.aborted) throw new AuthError(stopped);
   const http = await import('http');
@@ -39,12 +41,12 @@ export async function signIn(client: Client, signal: AbortSignal, open: (url: st
     server.requestTimeout = 10000;
     server.headersTimeout = 8000;
     server.setTimeout(10000, socket => socket.destroy());
-    const timer = setTimeout(() => finish(new AuthError('Sign-in timed out after 5 minutes. Please try again.')), 300000);
+    const timer = window.setTimeout(() => finish(new AuthError('Sign-in timed out after 5 minutes. Please try again.')), 300000);
     const cancel = () => finish(new AuthError(stopped));
     function finish(error?: AuthError) {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       signal.removeEventListener('abort', cancel);
       server.close();
       if (error) reject(error);

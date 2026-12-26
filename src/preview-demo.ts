@@ -1,11 +1,10 @@
 // Generated in the note's own document. No network request, source file or serialised image.
-export function demoCard(doc: Document): HTMLCanvasElement {
-  const card = doc.createElement("canvas");
+export function demoCard(parent: Node): HTMLCanvasElement {
+  const card = parent.createEl("canvas", {
+    cls: "div-preview-image", attr: { role: "img", "aria-label": "Offline demo of a morning activity log" },
+  });
   card.width = 880;
   card.height = 420;
-  card.className = "div-preview-image";
-  card.setAttribute("role", "img");
-  card.setAttribute("aria-label", "Offline demo of a morning activity log");
   const ctx = card.getContext("2d");
   if (!ctx) throw new Error();
   ctx.fillStyle = "#f9f4e9";

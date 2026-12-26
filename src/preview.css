@@ -10,6 +10,12 @@
   white-space: normal;
 }
 
+/* Medium and Large follow the image. An empty box keeps the last measured height. */
+.div-preview.div-preview-natural {
+  height: auto;
+  min-height: var(--div-preview-box, 212px);
+}
+
 .div-preview .div-preview-original,
 .div-preview button.div-preview-reveal,
 .div-preview button.div-preview-demo {
@@ -46,7 +52,7 @@
   width: auto;
   max-width: 100%;
   height: auto;
-  max-height: 196px;
+  max-height: var(--div-preview-max, 196px);
   object-fit: contain;
   margin: 0;
   border-radius: var(--radius-m, 8px);
@@ -117,38 +123,71 @@
 }
 
 dialog.div-preview-zoom {
-  background: transparent;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 0;
   border: 0;
+  background: transparent;
   box-shadow: none;
   overflow: hidden;
-  max-width: 100vw;
-  max-height: 100vh;
-  margin: auto;
 }
 
 dialog.div-preview-zoom::backdrop {
   background: rgb(0 0 0 / 83%);
 }
 
-dialog.div-preview-zoom button {
-  display: block;
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-  padding: 0;
-  width: 94vw;
-  height: 92vh;
-  height: 92dvh;
-  cursor: zoom-out;
-  touch-action: pinch-zoom;
-}
-
-dialog.div-preview-zoom .div-preview-image {
-  display: block;
+/* Gestures are handled by the plugin, so the page itself never pans or zooms here. */
+.div-preview-zoom .div-zoom-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Sized from the image's own shape, so everything around it is outside the image. */
+.div-zoom-area > .div-preview-image {
+  flex: none;
+  width: min(94vw, calc(92vh * var(--div-zoom-ratio, 1)));
+  width: min(94vw, calc(92dvh * var(--div-zoom-ratio, 1)));
+  height: auto;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: var(--div-zoom-ratio, 1);
+  transform: translate(var(--div-zoom-x, 0), var(--div-zoom-y, 0)) scale(var(--div-zoom-scale, 1));
+  cursor: zoom-in;
+}
+.div-zoom-area.div-zoom-in > .div-preview-image {
+  cursor: grab;
+}
+
+.div-preview-zoom button.div-zoom-close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 72%);
+  box-shadow: none;
+  color: #fff;
+  cursor: pointer;
+}
+.div-preview-zoom button.div-zoom-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

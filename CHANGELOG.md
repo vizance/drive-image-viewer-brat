@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.1.0
+
+**Pair by scanning.** Pairing meant copying a long block of encrypted data between devices and typing a 32-character code. You can now select **Start pairing → Show QR code** on your Mac and scan it with the Camera app on your iPhone or iPad. Your device asks before it connects. The manual method is still there under **Pair without scanning**.
+
+Anyone who captures the QR code can view your Google Drive, so it stays hidden until you ask for it and disappears after 2 minutes.
+
+**Larger photos.** Receipts and screenshots were hard to read at a fixed height of 196 px. **Image size in notes** now offers Small, Medium and Large. Small is the size you have today.
+
+**Sharper zoom.** The magnifying glass used to enlarge the same small preview, so fine print stayed blurry. It now loads a sharper copy, and you can pinch, scroll or double-tap to zoom in and drag to move around. Because a tap can now be the start of a zoom, tapping the photo no longer closes the view. Use **Close image**, the area outside the photo, or Esc.
+
+**Settings search.** On Obsidian 1.13 and later, the plugin’s settings appear in settings search. The code also follows the current Obsidian plugin guidelines.
+
+The plugin ID, Google permissions and minimum Obsidian version (1.11.4) are unchanged. Your existing connection carries over.
+
+---
+
+**掃描就能配對。** 以前配對要在兩台裝置之間複製一大段加密資料，再手動輸入 32 個字元的配對碼。現在在 Mac 按 **Start pairing → Show QR code**，用 iPhone 或 iPad 的相機掃描就可以。裝置會先問過你才連線。原本的手動方法收在 **Pair without scanning** 裡。
+
+拍到 QR Code 的人就能看你的 Google Drive，所以它平常是隱藏的，顯示後 2 分鐘會自動消失。
+
+**照片可以放大一點。** 原本照片高度固定在 196 px，收據和截圖不容易看清楚。現在可以在 **Image size in notes** 選 Small、Medium 或 Large。Small 就是目前的大小。
+
+**放大後更清晰。** 以前放大鏡只是把同一張小圖拉大，小字還是糊的。現在會載入更清晰的版本，並且可以用兩指、滾輪或連點兩下放大，再拖曳移動。點一下可能是連點兩下的開頭，因此點照片不會再關閉畫面。請改按 **Close image**、點照片以外的區域，或按 Esc。
+
+**設定可以搜尋。** 在 Obsidian 1.13 以上版本，可以從設定搜尋找到外掛的選項。程式碼也依照目前的 Obsidian 外掛規範更新。
+
+外掛 ID、Google 授權範圍和最低 Obsidian 版本（1.11.4）都維持不變，原有的連線會保留。
+
 ## 1.0.1
 
 The settings page was hard to read inside Obsidian: long grey paragraphs, a numbered list and loose buttons. It now uses the same rows as other Obsidian settings. The connection status comes first, followed by one row for each step or action, and the text follows your theme.

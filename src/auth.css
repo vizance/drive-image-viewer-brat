@@ -13,3 +13,13 @@
 /* A pairing field takes the full row, with its buttons on the next line. */
 .div-auth .div-auth-field { flex-direction: column; align-items: stretch; gap: 0.5rem; }
 .div-auth .div-auth-field .setting-item-control { flex-wrap: wrap; }
+.div-auth select { min-height: 44px; }
+/* The QR code sits on its own line below the text and button. */
+.div-auth .div-auth-scan { flex-wrap: wrap; }
+.div-auth .div-auth-scan .setting-item-info { flex: 1 1 0; min-width: min(100%, 220px); }
+.div-auth .div-auth-scan .setting-item-control { flex: 0 0 auto; }
+.div-auth .div-auth-qr { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; image-rendering: pixelated; }
+/* The section title is the summary, so the row's own title and empty control stay hidden. */
+.div-auth .div-auth-manual > :is(.setting-item-info, .setting-item-control) { display: none; }
+.div-auth .div-auth-manual > details { flex: 1 1 100%; width: 100%; min-width: 0; margin: 0; }
+.div-auth .div-auth-manual .setting-item { padding-inline: 0; }

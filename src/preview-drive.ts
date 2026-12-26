@@ -7,6 +7,8 @@ export type DriveReference =
 const FILE_ID = /^[a-zA-Z0-9_-]{10,256}$/;
 const MAX_BYTES = 8 * 1024 * 1024;
 const API = "https://www.googleapis.com/drive/v3/files/";
+const PREVIEW_EDGE = 1280;
+const ZOOM_EDGE = 2560;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]);
 // Ask Drive for a browser-compatible thumbnail even if the source is e.g. HEIC.
 const THUMBNAIL_ONLY = new Set(["image/heic", "image/heif", "image/tiff", "image/bmp"]);
@@ -37,12 +39,12 @@ function requireActive(active: () => boolean): void {
   if (!active()) throw new PreviewError("Preview canceled.");
 }
 
-function thumbnailUrl(candidate: unknown): string | null {
+function thumbnailUrl(candidate: unknown, edge: number): string | null {
   if (typeof candidate !== "string" || candidate.length > 8192 ||
       !/^https:\/\/lh\d{1,2}\.googleusercontent\.com\/[^\s\\#]+$/.test(candidate)) return null;
   const url = new URL(candidate);
   // Drive normally issues a small '=s220' preview. Do not alter signed query parameters.
-  url.pathname = url.pathname.replace(/=s\d{1,5}$/, "=s1280");
+  url.pathname = url.pathname.replace(/=s\d{1,5}$/, `=s${edge}`);
   return url.href;
 }
 
@@ -69,17 +71,15 @@ interface Metadata {
   imageMediaMetadata?: { width?: number; height?: number };
 }
 
-export async function fetchPreview(
-  ref: Extract<DriveReference, { demo: false }>,
-  token: (rejected?: string) => Promise<string>,
-  active: () => boolean,
-  display: (blob: Blob) => Promise<boolean>,
-): Promise<void> {
+export type DriveFile = Extract<DriveReference, { demo: false }>;
+export type Token = (rejected?: string) => Promise<string>;
+
+function driveClient(ref: DriveFile, token: Token, active: () => boolean) {
   let retried = false;
-  let access = await token();
-  const file = API + ref.id;
-  async function get(url: string, media = false): Promise<RequestUrlResponse> {
+  let access: string | undefined;
+  return async function get(url: string, media = false): Promise<RequestUrlResponse> {
     for (;;) {
+      access ??= await token();
       requireActive(active);
       const headers: Record<string, string> = { Authorization: `Bearer ${access}`, "Cache-Control": "no-store" };
       if (ref.resourceKey && url.startsWith(API)) {
@@ -98,9 +98,11 @@ export async function fetchPreview(
       retried = true;
       access = await token(access);
     }
-  }
+  };
+}
 
-  const response = await get(file + "?supportsAllDrives=true&fields=mimeType,trashed,size,capabilities(canDownload),thumbnailLink,imageMediaMetadata(width,height)");
+async function describe(ref: DriveFile, get: ReturnType<typeof driveClient>) {
+  const response = await get(API + ref.id + "?supportsAllDrives=true&fields=mimeType,trashed,size,capabilities(canDownload),thumbnailLink,imageMediaMetadata(width,height)");
   if (response.status === 404) throw new PreviewError("The image is missing or this account lacks access.");
   if (response.status !== 200) throw new PreviewError("Couldn’t load image details.");
   const metadata = response.json as Metadata;
@@ -111,11 +113,21 @@ export async function fetchPreview(
   if (typeof type !== "string" || !(IMAGE_TYPES.has(type) || THUMBNAIL_ONLY.has(type))) {
     throw new PreviewError("This file type has no image preview.");
   }
-  const thumb = thumbnailUrl(metadata.thumbnailLink);
+  return { type, metadata };
+}
+
+/** `thumbnail` tells the caller which address was used, or null once the original file itself is shown. */
+export async function fetchPreview(
+  ref: DriveFile, token: Token, active: () => boolean,
+  display: (blob: Blob, thumbnail: string | null) => Promise<boolean>,
+): Promise<void> {
+  const get = driveClient(ref, token, active);
+  const { type, metadata } = await describe(ref, get);
+  const thumb = thumbnailUrl(metadata.thumbnailLink, PREVIEW_EDGE);
   if (thumb) {
     try {
       const blob = imageBlob(await get(thumb, true));
-      if (blob && await display(blob)) return;
+      if (blob && await display(blob, thumb)) return;
     } catch {
       // A stale thumbnail or a rejected range request must not block a safe original.
     }
@@ -128,6 +140,23 @@ export async function fetchPreview(
       pixels > 16_000_000) {
     throw new PreviewError("No thumbnail available. Open the link above to view the original.");
   }
-  const blob = imageBlob(await get(file + "?alt=media&supportsAllDrives=true", true));
-  if (!blob || !await display(blob)) throw new PreviewError("Couldn’t display this image.");
+  const blob = imageBlob(await get(API + ref.id + "?alt=media&supportsAllDrives=true", true));
+  if (!blob || !await display(blob, null)) throw new PreviewError("Couldn’t display this image.");
+}
+
+/** The same photo with a longer edge, under the same host, type and size limits as the preview. */
+export async function fetchSharper(
+  ref: DriveFile, token: Token, active: () => boolean, thumbnail: string,
+): Promise<Blob | null> {
+  const get = driveClient(ref, token, active);
+  async function load(candidate: unknown) {
+    const url = thumbnailUrl(candidate, ZOOM_EDGE);
+    return url ? get(url, true) : null;
+  }
+  let response = await load(thumbnail).catch(() => null);
+  if (response?.status !== 200 && response?.status !== 206) {
+    // Google's thumbnail addresses stop working after a while. Ask once for a new one.
+    response = await load((await describe(ref, get)).metadata.thumbnailLink);
+  }
+  return response && imageBlob(response);
 }

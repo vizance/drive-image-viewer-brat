@@ -8,57 +8,12 @@ import {
   seal, unseal, type Exchange, type Grant,
 } from '../src/auth-core';
 import { LocalSession } from '../src/auth-state';
+import { ImageSetting } from '../src/settings-data';
+import { ui } from './obsidian-ui';
 
-const host = vi.hoisted(() => ({
-  platform: { isDesktopApp: true }, request: vi.fn(), signIn: vi.fn(),
-}));
+const host = vi.hoisted(() => ({ signIn: vi.fn() }));
 vi.mock('../src/auth-loopback', () => ({ signIn: host.signIn }));
-vi.mock('obsidian', () => {
-  type Options = { cls?: string; text?: string; attr?: Record<string, string> };
-  function createEl(this: HTMLElement, tag: string, options: Options = {}) {
-    const el = this.ownerDocument.createElement(tag);
-    if (options.cls) el.className = options.cls;
-    if (options.text) el.textContent = options.text;
-    for (const [key, value] of Object.entries(options.attr ?? {})) el.setAttribute(key, value);
-    this.append(el);
-    return el;
-  }
-  Object.assign(HTMLElement.prototype, {
-    createEl, createDiv(this: HTMLElement, options?: Options) { return createEl.call(this, 'div', options); },
-  });
-  class Setting {
-    settingEl: HTMLElement; nameEl: HTMLElement; descEl: HTMLElement; controlEl: HTMLElement;
-    constructor(parent: HTMLElement) {
-      this.settingEl = parent.createDiv({ cls: 'setting-item' });
-      const info = this.settingEl.createDiv({ cls: 'setting-item-info' });
-      this.nameEl = info.createDiv({ cls: 'setting-item-name' });
-      this.descEl = info.createDiv({ cls: 'setting-item-description' });
-      this.controlEl = this.settingEl.createDiv({ cls: 'setting-item-control' });
-    }
-    setName(text: string) { this.nameEl.textContent = text; return this; }
-    setDesc(text: string) { this.descEl.textContent = text; return this; }
-    setHeading() { return this.setClass('setting-item-heading'); }
-    setClass(name: string) { this.settingEl.classList.add(name); return this; }
-    addText(build: (text: { inputEl: HTMLInputElement }) => void) {
-      build({ inputEl: this.controlEl.createEl('input', { attr: { type: 'text' } }) });
-      return this;
-    }
-    addButton(build: (button: unknown) => void) {
-      const buttonEl = this.controlEl.createEl('button');
-      const button = {
-        buttonEl,
-        setButtonText(text: string) { buttonEl.textContent = text; return button; },
-        setCta() { buttonEl.classList.add('mod-cta'); return button; },
-        setWarning() { buttonEl.classList.add('mod-warning'); return button; },
-        onClick(run: () => void) { buttonEl.addEventListener('click', run); return button; },
-      };
-      build(button);
-      return this;
-    }
-  }
-  class PluginSettingTab { containerEl = document.body.appendChild(document.createElement('div')); }
-  return { Platform: host.platform, PluginSettingTab, Setting, requestUrl: host.request };
-});
+vi.mock('obsidian', () => import('./obsidian-ui'));
 
 const demo: Grant = { clientId: '1234-local-example.apps.googleusercontent.com',
   clientSecret: 'example-credentials', refresh: 'example-grant' };
@@ -195,35 +150,47 @@ describe('Encrypted cross-device transfer', () => {
 const read = (path: string) => readFileSync(path, 'utf8');
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-describe('Settings page', () => {
-  type Tab = { containerEl: HTMLElement; display(): void; hide(): void };
+type Tab = {
+  containerEl: HTMLElement; open(): void; close(): void; update(): void;
+  getSettingDefinitions(): { items: { name: string; desc: string | DocumentFragment; searchable: boolean }[] }[];
+};
+
+// Obsidian builds this page in two ways. Both have to behave the same.
+describe.each(['1.11.4', '1.13.0'])('Settings page on Obsidian %s', version => {
   let controller: AuthController | undefined;
   let copied: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>;
   let opened: ReturnType<typeof vi.spyOn>;
 
   function open(connected: boolean, desktop = true) {
-    host.platform.isDesktopApp = desktop;
+    ui.version = version;
+    ui.platform.isDesktopApp = desktop;
     const saved = new Map(connected ? [['drive-image-viewer-google-grant', JSON.stringify(demo)]] : []);
     const secretStorage = {
       getSecret: (id: string) => saved.get(id) ?? null,
       setSecret: (id: string, value: string) => { saved.set(id, value); },
     };
+    const store = { loadData: async () => null, saveData: vi.fn(async (_data: unknown) => {}) };
+    const resized = vi.fn();
     let tab!: Tab;
     controller = new AuthController({
       app: { secretStorage }, addSettingTab: (value: unknown) => { tab = value as Tab; },
-    } as unknown as Plugin, vi.fn());
+    } as unknown as Plugin, vi.fn(), new ImageSetting(store, resized));
     controller.setup();
-    tab.display();
+    tab.open();
     const root = tab.containerEl;
     const find = (label: string) => [...root.querySelectorAll('button')].find(el => el.textContent === label);
     return {
-      tab, root, saved, find,
+      tab, root, saved, find, store, resized,
       click(label: string) {
         const el = find(label);
         if (!el) throw new Error('Missing button: ' + label);
         el.click();
       },
-      status: () => root.querySelector<HTMLElement>('.div-auth-status')!,
+      // Each row reports its own progress. At most one has something to say.
+      status: () => {
+        const all = [...root.querySelectorAll<HTMLElement>('.div-auth-status')];
+        return all.find(el => el.textContent) ?? all[0];
+      },
       rows: () => [...root.querySelectorAll<HTMLElement>('.setting-item')].map(el => ({
         el,
         title: el.querySelector('.setting-item-name')!.textContent!,
@@ -246,7 +213,7 @@ describe('Settings page', () => {
     copied = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
     opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    host.request.mockReset().mockResolvedValue({ status: 200, json: response().data });
+    ui.request.mockReset().mockResolvedValue({ status: 200, json: response().data });
     host.signIn.mockReset();
   });
   afterEach(() => {
@@ -257,9 +224,9 @@ describe('Settings page', () => {
     document.body.replaceChildren();
   });
 
-  it('identifies itself as Google Drive Image Viewer 1.0.1 under the same plugin ID', () => {
+  it('identifies itself as Google Drive Image Viewer 1.1.0 under the same plugin ID', () => {
     expect(JSON.parse(read('manifest.json'))).toMatchObject({
-      name: 'Google Drive Image Viewer', id: 'drive-image-viewer', version: '1.0.1',
+      name: 'Google Drive Image Viewer', id: 'drive-image-viewer', version: '1.1.0', minAppVersion: '1.11.4',
     });
   });
   it.each([
@@ -271,7 +238,7 @@ describe('Settings page', () => {
   it('lists desktop setup as three rows with one button each and a single call to action', () => {
     const page = open(false);
     expect(titles(page)).toEqual(['Google Drive', '1. Create a Google OAuth client',
-      '2. Turn on the Google Drive API', '3. Sign in with the JSON file', 'Try the demo']);
+      '2. Turn on the Google Drive API', '3. Sign in with the JSON file', 'Image size in notes', 'Try the demo']);
     const steps = page.rows().slice(1, 4);
     expect(steps.map(row => row.buttons)).toEqual([['Open Google Cloud'], ['Open API page'], ['Choose JSON and sign in']]);
     for (const { text } of steps) expect(text).toMatch(/^[^.]+\.( [^.]+\.)?$/);
@@ -286,7 +253,7 @@ describe('Settings page', () => {
   });
   it('lists connected desktop actions as rows', () => {
     const page = open(true);
-    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Disconnect this device', 'Try the demo']);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Disconnect this device', 'Image size in notes', 'Try the demo']);
     const [, pair, local] = page.rows();
     expect(pair.buttons).toEqual(['Start pairing']);
     expect(pair.text).not.toBe('');
@@ -296,11 +263,11 @@ describe('Settings page', () => {
     expect(page.find('Disconnect')!.classList.contains('mod-warning')).toBe(true);
   });
   it('does not offer pairing from a connected phone or tablet', () => {
-    expect(titles(open(true, false))).toEqual(['Google Drive', 'Disconnect this device', 'Try the demo']);
+    expect(titles(open(true, false))).toEqual(['Google Drive', 'Disconnect this device', 'Image size in notes', 'Try the demo']);
   });
   it('labels both mobile pairing fields and says where each value comes from', () => {
     const page = open(false, false);
-    expect(titles(page)).toEqual(['Google Drive', 'Pair with your Mac', 'Encrypted data', 'Pairing code', 'Try the demo']);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair with your Mac', 'Encrypted data', 'Pairing code', 'Image size in notes', 'Try the demo']);
     const [, heading, data, code] = page.rows();
     expect(heading.el.classList.contains('setting-item-heading')).toBe(true);
     expect(heading.text).toContain('view and download all files in your Google Drive');
@@ -344,13 +311,13 @@ describe('Settings page', () => {
     const page = open(false, false);
     const field = page.field('Encrypted data');
     field.value = 'typed';
-    page.tab.hide();
+    page.tab.close();
     expect(field.value).toBe('');
     expect(page.root.childElementCount).toBe(0);
   });
   it('signs in from the chosen file and reports a wrong file', async () => {
     host.signIn.mockResolvedValue({ code: 'example-code', redirect: 'http://127.0.0.1:8101/', verifier: 'example' });
-    host.request.mockResolvedValue({ status: 200, json: { ...response().data, refresh_token: demo.refresh } });
+    ui.request.mockResolvedValue({ status: 200, json: { ...response().data, refresh_token: demo.refresh } });
     const page = open(false);
     choose(page, '{}');
     await vi.waitFor(() => expect(page.status().textContent).toContain('Desktop app client'));
@@ -378,8 +345,9 @@ describe('Settings page', () => {
     page.click('Start pairing');
     await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
     await settle();
-    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Encrypted data', 'Pairing code',
-      'Disconnect this device', 'Try the demo']);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Scan with your iPhone or iPad',
+      'Pair without scanning', 'Encrypted data', 'Pairing code',
+      'Disconnect this device', 'Image size in notes', 'Try the demo']);
     expect(page.rows()[1].buttons).toEqual(['Hide pairing details']);
     page.click('Copy encrypted data');
     await settle();
@@ -420,11 +388,73 @@ describe('Settings page', () => {
   it('leaves colours to the theme and avoids raw HTML and inline styles', () => {
     expect(read('src/auth.css').match(/^.*color:.*$/gm)).toEqual([
       '.div-auth .div-auth-status.div-auth-error { color: var(--text-error); }']);
-    expect(read('src/auth.ts')).not.toMatch(/innerHTML|\.style\b/);
+    for (const file of ['src/auth.ts', 'src/pair-qr.ts']) expect(read(file)).not.toMatch(/innerHTML|\.style\b/);
   });
   it('names iPhone or iPad wherever the interface names the paired device', () => {
-    for (const file of ['src/auth.ts', 'src/auth-core.ts', 'src/auth-state.ts']) {
+    for (const file of ['src/auth.ts', 'src/auth-core.ts', 'src/auth-state.ts', 'src/pair-qr.ts']) {
       expect(read(file)).not.toMatch(/iPhone(?! or iPad)/);
     }
+  });
+  it('changes the image size from its row, and saves nothing else', async () => {
+    const page = open(true);
+    const list = page.root.querySelector<HTMLSelectElement>('select[aria-label="Image size in notes"]')!;
+    expect([...list.options].map(el => el.textContent)).toEqual(['Small', 'Medium', 'Large']);
+    expect(list.value).toBe('small');
+    list.value = 'large';
+    list.dispatchEvent(new Event('change'));
+    expect(page.resized.mock.calls).toEqual([['large']]);
+    await settle();
+    expect(page.store.saveData.mock.calls).toEqual([[{ imageSize: 'large' }]]);
+    page.store.saveData.mockRejectedValueOnce(new Error('read-only disk'));
+    list.value = 'medium';
+    list.dispatchEvent(new Event('change'));
+    await settle();
+    expect(page.status().textContent).toBe('Could not save the image size. Try again.');
+  });
+  it('leaves nothing behind when rows are drawn again', async () => {
+    const page = open(true);
+    const count = () => page.root.querySelectorAll('*').length;
+    const before = count();
+    for (let i = 0; i < 3; i++) {
+      page.click('Start pairing');
+      await vi.waitFor(() => expect(page.find('Hide pairing details')).toBeDefined());
+      page.click('Hide pairing details');
+    }
+    expect(count()).toBe(before);
+    page.tab.close();
+    page.tab.open();
+    expect(count()).toBe(before);
+  });
+});
+
+describe('Settings search', () => {
+  const plain = (text: string | DocumentFragment) => typeof text === 'string' ? text : text.textContent;
+  function build(connected: boolean, desktop: boolean) {
+    ui.platform.isDesktopApp = desktop;
+    let tab!: Tab;
+    const controller = new AuthController({
+      app: { secretStorage: { getSecret: () => connected ? JSON.stringify(demo) : null, setSecret: vi.fn() } },
+      addSettingTab: (value: unknown) => { tab = value as Tab; },
+    } as unknown as Plugin, vi.fn(), new ImageSetting({ loadData: async () => null, saveData: async () => {} }, vi.fn()));
+    controller.setup();
+    return { controller, tab };
+  }
+  it.each([
+    ['connected', true, true], ['connected phone or tablet', true, false],
+    ['desktop', false, true], ['mobile', false, false],
+  ])('finds the same titles and descriptions as the page: %s', (_state, connected, desktop) => {
+    const { controller, tab } = build(connected, desktop);
+    ui.version = '1.11.4';
+    // On this version update() throws, as a missing method would.
+    tab.open();
+    const page = [...tab.containerEl.querySelectorAll('.setting-item')].map(el => [
+      el.querySelector('.setting-item-name')!.textContent, el.querySelector('.setting-item-description')!.textContent]);
+    expect(page.length).toBeGreaterThan(3);
+    const [group, ...more] = tab.getSettingDefinitions();
+    expect(more).toEqual([]);
+    expect(group.items.map(item => [item.name, plain(item.desc)])).toEqual(page);
+    expect(group.items.every(item => item.searchable && item.name && item.desc)).toBe(true);
+    controller.dispose();
+    tab.containerEl.remove();
   });
 });

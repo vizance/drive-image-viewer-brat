@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { EditorState, StateEffect } from '@codemirror/state';
 import { EditorView, type WidgetType } from '@codemirror/view';
 import { editorLivePreviewField, type MarkdownPostProcessorContext, type MarkdownRenderChild } from 'obsidian';
+import './obsidian-dom';
 import { createPreviewField, processReading, standaloneLink } from '../src/editor';
+import { PreviewManager } from '../src/preview';
 
 vi.mock('obsidian', async () => {
   const { StateField } = await import('@codemirror/state');
@@ -27,7 +29,7 @@ interface Actions { ready(loaded: boolean): void; reveal(): void }
 function manager() {
   const release = vi.fn();
   const mount = vi.fn((_el: HTMLElement, _url: string, _actions?: Actions) => release);
-  return { mount, release };
+  return { mount, release, estimatedHeight: () => 212 };
 }
 function documentState(doc: string) {
   const previews = manager();
@@ -364,5 +366,82 @@ describe('Live Preview link disclosure', () => {
       view.dispatch({selection:{anchor:5}, userEvent:'select'});
       expect(textLines()[0]).toBe(demo);
     } finally { view.destroy(); }
+  });
+});
+
+describe('Image size in open notes', () => {
+  it('changes Live Preview and Reading view at once and leaves the Markdown source alone', async () => {
+    const previews = new PreviewManager(async () => '', () => false);
+    const source = 'Trip\n' + first + '\n\n' + second;
+    const view = new EditorView({
+      state: EditorState.create({ doc: source, extensions: [editorLivePreviewField, createPreviewField(previews)] }),
+      parent: document.body,
+    });
+    const reading = document.body.appendChild(document.createElement('div'));
+    reading.append(Object.assign(document.createElement('p'), { textContent: first }));
+    processReading(reading, { addChild: vi.fn() } as unknown as MarkdownPostProcessorContext, previews);
+    try {
+      const heights = () => [...document.querySelectorAll<HTMLElement>('.div-preview')]
+        .map(el => el.style.getPropertyValue('--div-preview-max'));
+      expect(heights()).toEqual(['196px', '196px', '196px']);
+      const boxes = [...document.querySelectorAll('.div-preview')];
+      for (const [size, height] of [['medium', 400], ['large', 720], ['small', 196]] as const) {
+        previews.setSize(size);
+        expect(heights()).toEqual([height, height, height].map(px => px + 'px'));
+        expect(previews.estimatedHeight(first, 700)).toBe(height + 16);
+      }
+      expect([...document.querySelectorAll('.div-preview')]).toEqual(boxes);
+      expect(view.state.doc.toString()).toBe(source);
+      expect(reading.textContent).toBe(first);
+    } finally {
+      view.destroy();
+      previews.dispose();
+      reading.remove();
+    }
+  });
+  it('tells the editor the last known height of an image outside the view', () => {
+    const previews = { ...manager(), estimatedHeight: vi.fn((url: string) => url === first ? 389 : 416) };
+    const field = createPreviewField(previews);
+    const state = EditorState.create({ doc: first + '\n' + second, extensions: [editorLivePreviewField, field] });
+    const heights: number[] = [];
+    state.field(field)!.decorations.between(0, state.doc.length, (_from, _to, value) => {
+      heights.push((value.spec as { widget: WidgetType }).widget.estimatedHeight);
+    });
+    expect(heights).toEqual([389, 416]);
+  });
+  it('asks for the height at the width of its own pane', () => {
+    const resized: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resized.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    const previews = { ...manager(), estimatedHeight: vi.fn((_url: string, _width: number) => 212) };
+    const field = createPreviewField(previews);
+    const open = () => new EditorView({
+      state: EditorState.create({ doc: first, extensions: [editorLivePreviewField, field] }), parent: document.body,
+    });
+    const estimate = (view: EditorView) => {
+      view.state.field(field)!.decorations.between(0, view.state.doc.length, (_from, _to, value) => {
+        void (value.spec as { widget: WidgetType }).widget.estimatedHeight;
+      });
+      return previews.estimatedHeight.mock.calls.at(-1);
+    };
+    const views: EditorView[] = [];
+    const callbacks: ResizeObserverCallback[] = [];
+    try {
+      for (let n = 0; n < 2; n++) {
+        const before = resized.length;
+        views.push(open());
+        callbacks.push(resized[resized.length - 1]);
+        expect(resized.length).toBeGreaterThan(before);
+      }
+      callbacks.forEach((callback, n) => callback(
+        [{ contentRect: { width: [960, 334][n] } } as ResizeObserverEntry], {} as ResizeObserver));
+      expect(views.map(estimate)).toEqual([[first, 960], [first, 334]]);
+    } finally {
+      for (const view of views) view.destroy();
+      vi.unstubAllGlobals();
+    }
   });
 });

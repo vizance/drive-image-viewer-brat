@@ -9,6 +9,10 @@ export type Exchange = (body: URLSearchParams) => Promise<{ status: number; data
 
 export class AuthError extends Error {}
 export class InvalidGrant extends AuthError {}
+/** Fixed text for the interface. Other errors can hold request details. */
+export function explain(error: unknown): string {
+  return error instanceof AuthError ? error.message : 'Could not connect. Check your internet connection and try again.';
+}
 const badConfig = 'Choose the JSON file for a Desktop app client from Google Cloud.';
 const authFailed = 'Sign-in failed. Check your internet connection and Google settings, then try again.';
 const badPair = 'The encrypted data or pairing code is incorrect. Copy the data again and check the code.';
@@ -45,7 +49,7 @@ export function readStored(raw: string | null): Grant | null {
   return null;
 }
 function random(size: number): Uint8Array<ArrayBuffer> {
-  if (!globalThis.crypto?.subtle) throw new AuthError(missingCrypto);
+  if (!crypto.subtle) throw new AuthError(missingCrypto);
   return crypto.getRandomValues(new Uint8Array(size));
 }
 function encode(data: Uint8Array): string {
@@ -130,7 +134,7 @@ export async function seal(grant: Grant, now = Date.now()) {
     code: code.match(/.{4}/g)!.join('-'), expires: now + PAIR_TTL };
 }
 export async function unseal(packet: string, code: string, now = Date.now()): Promise<Grant> {
-  if (!globalThis.crypto?.subtle) throw new AuthError(missingCrypto);
+  if (!crypto.subtle) throw new AuthError(missingCrypto);
   try {
     if (packet.length > 12000 || code.length > 128) throw new AuthError(badPair);
     const fields = packet.trim().split('.');

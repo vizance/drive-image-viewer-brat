@@ -33,7 +33,7 @@ function nativeCover(root: HTMLElement, cover: HTMLElement) {
     (view.parentElement?.matches('.view-content') && view.parentElement.parentElement === root);
 }
 
-function watchLeaf(root: HTMLElement, win: Window & typeof globalThis, previews: Covers) {
+function watchLeaf(root: HTMLElement, win: NonNullable<Document['defaultView']>, previews: Covers) {
   const mounted = new Map<HTMLElement, Mount>();
   function detach(el: HTMLElement) {
     const old = mounted.get(el);
@@ -51,9 +51,7 @@ function watchLeaf(root: HTMLElement, win: Window & typeof globalThis, previews:
     const fit = src.image ? win.getComputedStyle(src.image).objectFit : win.getComputedStyle(el).backgroundSize;
     let host = mounted.get(el)?.host;
     if (!host) {
-      host = el.ownerDocument.createElement('div');
-      host.className = 'div-bases-preview';
-      el.appendChild(host);
+      host = el.createDiv({ cls: 'div-bases-preview' });
       mounted.set(el, { host, url: src.url, release: previews.mountCover(host, src.url) });
     }
     host.classList.toggle('div-bases-contain', fit === 'contain');
