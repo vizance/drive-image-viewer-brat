@@ -2,87 +2,118 @@
 
 [English](README.md) · 作者 Chi Chu
 
-在 Obsidian 筆記裡，把 Google Drive 的照片連結單獨貼在一行，照片就會出現。照片可以繼續設為「受限制」，筆記庫只要同步那一行連結，不會多一份圖片附件。
+我其實很不喜歡把圖片存在 Obsidian 的資料夾裡。
 
-[先試一張示範圖](#不用登入-google-就能先試) · [在 Mac 連接 Google Drive](#連接自己的-google-drive) · [配對 iPhone 或 iPad](#在-iphone-或-ipad-看照片)
+舉個例子，我會把手寫筆記拍下來存在 Google Drive 裡。假設今天我想在 Obsidian 的日記裡放這張照片，為什麼還要再存一份到 Obsidian？
 
-第一次連接自己的 Google Drive 需要一台 Mac 和一個 Google 帳號。看自己的照片時需要網路。
+照片愈放愈多，光是同步這些照片就很浪費空間。
 
-我原本用 GitHub 當圖床，可是放在那裡的圖片是公開的。後來想到，我的照片本來就存在自己的 Google Drive 裡。我不想把照片公開，也不想為了同步再存一份。那能不能貼個連結就好？
+我原本用 GitHub 當圖床。可是放在那裡的圖片是公開的，有些自己寫的東西我並不想公開。
 
-所以我做了這個外掛。
+後來我就在想，既然照片都已經在我的 Google Drive 裡了...
 
-| 貼上連結後 | 點一下照片後 |
+**那我可不可以只貼連結，就直接在 Obsidian 裡看到照片？**
+
+所以我做了 Google Drive Image Viewer 這個外掛。
+
+第一版做出來的時候，已經可以在 Mac 上看到照片了。可是我又覺得有一個缺點...每張照片上面都會多一長串網址。
+
+我平常看筆記的時候，其實只想看到照片就好了。
+
+所以後來就改成下面左圖的樣子。哪天想看原來的網址，再點一下照片就好 (右圖)。
+
+| 平常看筆記的時候 | 點一下圖片後 |
 | --- | --- |
-| <img src="docs/images/live-phone.png" alt="即時預覽只顯示圖片" width="230"> | <img src="docs/images/revealed-phone.png" alt="點圖片後，原網址出現在圖片上方" width="230"> |
+| <img src="docs/images/live-phone.png" alt="示範筆記裡只顯示 My morning 這張圖" width="230"> | <img src="docs/images/revealed-phone.png" alt="點一下圖，原來的網址就出現在上方" width="230"> |
 
-## 不用登入 Google 就能先試
+## 怎麼用
 
-使用 Obsidian 1.11.4 以上版本，從 [Obsidian 外掛商店](https://community.obsidian.md/plugins/drive-image-viewer)安裝並啟用 **Google Drive Image Viewer**。從 1.0.1 更新的話，原本的連線會保留。
+你可以先跟我做個小實驗，不用登入 Google。
 
-打開一篇空白筆記並切到「即時預覽」，把下面這行單獨貼進去。
+先到 [Obsidian 外掛商店](https://community.obsidian.md/plugins/drive-image-viewer)安裝 Google Drive Image Viewer。安裝完記得把外掛打開 (需要 Obsidian 1.11.4 以上版本)。
+
+接下來開一篇空白筆記，切換到「即時預覽」(Live Preview)。把下面這個網址單獨貼在一行。
 
 ```text
 https://drive-preview.invalid/demo
 ```
 
-看到 **My morning** 圖卡，就代表外掛能在筆記裡顯示圖片。這張圖是外掛自己畫的，離線也能看。它不會連到 Google，所以還不能用來確認帳號有沒有連上。
+你應該會看到跟上面左圖一樣的 **My morning**。請你點一下這張圖，剛才貼上去的網址就會跑出來。
 
-## 連接自己的 Google Drive
+如果貼上去還是只看到網址，先確認外掛有打開，再看看那一行有沒有其他文字。
 
-外掛會向 Google Drive 申請[唯讀權限](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)，無法修改檔案或共用設定。
+## 怎麼換成我自己的照片？
 
-**外掛可以檢視和下載這個帳號能存取的所有 Drive 檔案，包括文件。**
+剛才那張圖是我放在外掛裡給你試用的，沒連網也看得到。要換成你自己的照片，就得先在 Mac 上登入 Google Drive。
 
-請只在你信任的裝置和筆記庫授權。
+老實說，這是整個過程中最麻煩的地方。
 
-照著 [Mac 設定教學](docs/setup.zh-TW.md#mac)，在 Google Cloud 建立電腦版用戶端並啟用 Google Drive API。下載的 JSON 檔請放在筆記庫外面。
+你得自己到 Google Cloud 建立一個電腦版用戶端、下載 JSON 檔，還要啟用 Google Drive API。我把整個過程寫在 [Mac 設定教學](docs/setup.zh-TW.md#mac)裡。
 
-回到 Mac 上的 Obsidian，開啟 **Settings → Google Drive Image Viewer**，按 **Choose JSON and sign in** 選取檔案。登入後看到 **Connected on this device** 就完成連線了。
+授權前有件事要先跟你說。雖然我只是想看照片，可是 Google Drive 的[唯讀權限](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)也包括文件跟試算表。
 
-## 怎麼用
+**只要是這個帳號在 Google Drive 裡看得到的檔案，外掛都可以讀取和下載。**
 
-1. 在 Google Drive 選一張照片，按「複製連結」
+外掛沒辦法上傳照片、修改檔案或更改共用設定。請只在你信任的裝置和筆記庫使用。
+
+回到 Obsidian 的設定，找到 **Google Drive Image Viewer**。點 **Choose JSON and sign in** 選取剛才下載的檔案。登入後看到 **Connected on this device** 就設定好了。
+
+JSON 檔記得留著，放在筆記庫以外的地方。哪天不小心按到 **Disconnect**，重新登入還會用到它。
+
+接下來就跟剛才貼示範圖一樣。
+
+1. 到 Google Drive 找一張照片，按「複製連結」。照片的共用設定維持「受限制」就好
 2. 回到 Obsidian 的「即時預覽」，把連結單獨貼在一行
 
-網址會收起來。想改網址就點一下照片。
+這樣你在筆記裡看到的是照片，實際存進筆記的就只有那一行網址。
 
-如果照片裡的手寫字太小，有兩種放大方式。
+如果你跟我一樣放的是手寫筆記，字太小看不清楚怎麼辦？
 
-- **想放大所有筆記裡的照片**，到外掛設定的 **Image size in notes**，把 **Small** 改成 **Medium** 或 **Large**。即時預覽和閱讀模式都會跟著調整
-- **只想看清楚這一張**，點照片右上角的放大鏡。用兩指縮放、點兩下或滾動滑鼠滾輪，再拖曳看細節。要關閉大圖，按 **Close image**、點照片外面或按 Esc
+點一下照片右上角的放大鏡。在手機上還可以用兩根手指放大來看。看完點照片外面或按 **Close image** 就可以關掉。
 
-想拿照片當 [Bases 卡片封面](docs/images/cards-phone.png)，在指定為封面的屬性貼上一個 Drive 照片連結就好。筆記裡的圖片大小設定不會影響封面。
+如果每一張都得放大才看得清楚，那就直接到外掛設定的 **Image size in notes** 把 **Small** 改成 **Medium** 或 **Large**。即時預覽跟閱讀模式裡的照片都會跟著變大。
 
-## 在 iPhone 或 iPad 看照片
+我自己也會用 Obsidian 的 Bases 來看照片。把同一個連結貼在你拿來當封面的欄位裡，就可以[像這樣看到一張張照片](docs/images/cards-phone.png)。
 
-兩台裝置都要安裝並啟用外掛 1.1.0。在 iPhone 或 iPad 的 Obsidian 打開要用的筆記庫。
+## iPhone 跟 iPad 也看得到嗎？
 
-**先停止分享螢幕和錄影。** 拍到 QR Code 的人可以檢視和下載你的 Drive 檔案。
+可以。而且配對完就算把 Mac 關機，手機跟平板只要有網路還是看得到照片。
 
-1. 在已連線的 Mac 開啟外掛設定，按 **Show QR code**
-2. 用 iPhone 或 iPad 的「相機」掃描自己 Mac 上的 QR Code，點開連結
-3. 在 Obsidian 按 **Connect**。看到 **Connected to Google Drive** 後，回到 Mac 按 **Done**
+我自己測試的時候就碰到一個問題。Mac 明明已經連上 Google Drive 了，怎麼找都找不到 QR Code。
 
-配對完成後，Mac 關機也能在手機或平板連網看照片。掃不到的話，選 **Can't scan? Use a code instead**，照著[手動配對教學](docs/setup.zh-TW.md#iphone)操作。
+後來才發現我的 Mac 裝的是 1.0.1 (這一版根本就沒有 QR Code...)。
 
-QR Code 會在 2 分鐘後隱藏。如果有人拍到它，或同時拿到加密資料和配對碼，請到 [Google 帳戶撤銷授權](https://myaccount.google.com/connections)。等它消失或只在一台裝置按 **Disconnect**，其他裝置仍然能存取檔案。
+所以請你先確認兩邊都裝好 1.1.0，也都開啟了外掛。原本用 1.0.1 的人直接更新就好，不用重新登入。
 
-## 卡在哪一步？
+**如果你正在錄影或分享螢幕，請先關掉。拍到這個 QR Code 的人就能讀取和下載你 Google Drive 裡的檔案。**
 
-- **示範連結還是網址**，先確認外掛已啟用，切到「即時預覽」，把示範連結單獨貼在一行
-- **看得到 My morning，卻看不到自己的照片**，先確認裝置已連網，用登入外掛的 Google 帳號在 Drive 開啟那張照片。複製單張照片的連結，單獨貼在一行
-- **Mac 找不到 Show QR code**，先看外掛版本。1.0.1 沒有掃碼功能。更新到 1.1.0 後，確認外掛設定顯示 **Connected on this device**。還沒連線的話，先[在 Mac 登入](#連接自己的-google-drive)
-- **Mac 看得到照片，手機看不到**，先確認手機已連網，在同一個筆記庫啟用外掛。若手機的外掛設定還沒顯示 **Connected on this device**，請先[配對手機](#在-iphone-或-ipad-看照片)
+1. 在 iPhone 或 iPad 的 Obsidian 打開你要用的筆記庫
+2. 在 Mac 的外掛設定裡按 **Show QR code**
+3. 用 iPhone 或 iPad 的「相機」掃自己 Mac 上的 QR Code。點一下出現的連結，回到 Obsidian 按 **Connect**
+4. 看到 **Connected to Google Drive** 後，回到 Mac 按 **Done**
 
-有問題歡迎到 [GitHub Issues](https://github.com/vizance/google-drive-image-viewer/issues) 告訴我你用的裝置、外掛版本、卡在哪一步，以及能不能看到示範圖。請別貼私人連結、登入資料或配對資訊。
+如果相機一直掃不到，還可以[手動配對](docs/setup.zh-TW.md#iphone)。
 
-## 照片和登入資料存在哪裡？
+萬一有人拍到 QR Code，或是同時拿到你手動配對用的加密資料和配對碼，請到 [Google 帳戶撤銷授權](https://myaccount.google.com/connections)。
 
-照片留在 Google Drive。外掛會直接連到 Google 取得授權、檔案資訊和照片。登入資料由 Obsidian 的 SecretStorage 存在裝置上。目前不能從外掛上傳照片，也不能離線看 Drive 照片。Windows 和 Android 還沒測過。
+QR Code 雖然 2 分鐘後就會消失，已經連上的裝置還是能看你的檔案。按 **Disconnect** 也只會讓你手上這台裝置斷線。
 
-## 授權
+## 貼了連結，怎麼還是看不到照片？
 
-免費使用，採用 [MIT 授權](LICENSE)。外掛使用 Obsidian API 和 CodeMirror。[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 也採用 MIT 授權。
+你可以先把[前面的示範連結](#怎麼用)貼進同一篇筆記試試看。
 
-Google Drive 是 Google LLC 的商標。這個外掛與 Google 和 Obsidian 官方無關。
+看得到示範圖，卻看不到自己的照片？先確認有連上網路。再用剛才登入外掛的 Google 帳號到 Drive 打開那張照片，重新複製單張照片的連結。
+
+如果 Mac 看得到照片，手機卻看不到呢？請到手機的外掛設定看一下有沒有 **Connected on this device**。筆記裡的網址會跟著同步，登入資料不會。
+
+至於 Windows 跟 Android，我還沒測試過。
+
+有問題可以到 [GitHub Issues](https://github.com/vizance/google-drive-image-viewer/issues) 跟我說。告訴我你用哪台裝置、外掛版本、做到哪一步，還有看不看得到 My morning 這張圖。請不要貼私人照片連結、JSON 檔或配對資料。
+
+---
+
+外掛直接跟 Google 連線，取得授權、檔案資訊和照片。登入資料存在各台裝置的 Obsidian SecretStorage 裡。
+
+這個外掛免費，採用 [MIT 授權](LICENSE)。我用 Obsidian API 和 CodeMirror 開發，用 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) 產生 QR Code。
+
+Google Drive 是 Google LLC 的商標。這個外掛和 Google、Obsidian 官方無關。
