@@ -2,57 +2,66 @@
 
 [繁體中文](README.zh-TW.md)
 
-Paste a Google Drive photo link into Obsidian and the photo shows up right there in your note.
+Paste a Google Drive photo link into Obsidian and see the photo in your note. The photo stays in Drive. You can keep it private. Only the link syncs with your notes.
 
-| After pasting the link | After tapping the photo |
+| After pasting the link | Tap the photo to edit the link |
 | --- | --- |
 | <img src="docs/images/live-phone.png" alt="Live Preview showing the image alone" width="230"> | <img src="docs/images/revealed-phone.png" alt="The original URL appears above the image" width="230"> |
 
-## Why I made this
+I used to host images on GitHub. The ones I put there were public, and the photos I wanted to keep private were already in Google Drive. I made this plugin so I could use those photos in my notes without syncing a second copy.
 
-I don’t like keeping images in my Obsidian folder. It keeps growing, and syncing all of it wastes space.
+## Try it without signing in
 
-I used to host my images on GitHub, but everything there was public. Then I realized my photos were already in my own Google Drive (and private). Pasting a link should be enough, so I made this plugin.
+You’ll need Obsidian 1.11.4 or later. Install and enable the plugin on each device you want to use.
 
-Your photos don’t have to be public. Your vault only gets that one line with the link, never an image file.
+- [Install the stable release](https://community.obsidian.md/plugins/drive-image-viewer) for private photos and [manual pairing in 1.0.1](https://github.com/vizance/google-drive-image-viewer/blob/1.0.1/docs/setup.md#iphone)
+- [Install with BRAT](docs/BRAT.md) and select **1.1.0-beta.3** to try QR pairing, adjustable image sizes and pinch to zoom
 
-## Install and set up
+In **Live Preview**, paste the following line into a blank note.
 
-Install and enable it from the [Obsidian plugin directory](https://community.obsidian.md/plugins/drive-image-viewer).
+```text
+https://drive-preview.invalid/demo
+```
 
-The first setup has to happen on a Mac. You need to create a sign-in file (JSON) in Google Cloud yourself, then let the plugin read it. Honestly, this is the most annoying part, so I wrote it all down in the [Mac setup guide](docs/setup.md#mac). Keep the JSON file outside your vault.
+You should see a card titled **My morning**. The plugin draws it offline. The link only works inside Obsidian.
 
-Once the Mac is ready, select **Show QR code** in the plugin settings. Scan it with your iPhone or iPad camera, then select **Connect** in Obsidian (see the [pairing guide](docs/setup.md#iphone)). After that, photos load even when the Mac is off.
+## Connect your Google Drive
 
-> Treat this QR code like a key. Anyone who captures it can view your Google Drive, so don’t open it while sharing or recording your screen.
+You’ll need a Mac for the first sign-in.
+
+The plugin requests [read-only access](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). It can view and download **every Drive file your account can access**, including documents. It can’t edit files or change sharing permissions. Only connect devices and vaults you trust.
+
+Follow the [Mac setup guide](docs/setup.md#mac) to create a desktop client in Google Cloud and enable the Drive API. Keep the downloaded JSON file outside your vault. In the plugin settings, select **Choose JSON and sign in**. After signing in, look for **Connected on this device**.
 
 ## How to use it
 
-1. In Google Drive, choose **Copy link** on a photo
-2. Back in Obsidian, switch to **Live Preview** and paste the link on its own line
+1. In Google Drive, select a photo and choose **Copy link**
+2. In Obsidian, paste the link on its own line in **Live Preview**
 
-When the photo appears, the URL hides itself. Tap the photo if you want to edit the URL.
+The photo replaces the link on screen. Tap the photo to edit the URL, or tap the magnifying glass in the upper-right corner to see a larger view.
 
-For a bigger view, tap the magnifying glass in the photo’s upper-right corner. If photos look too small in your notes, change the size to Medium or Large in settings.
+In 1.1.0, **Image size in notes** changes the preview size in Live Preview and Reading view. Choose **Medium** or **Large** to make handwriting easier to read.
 
-## The inconvenient parts
+For a [Bases card cover](docs/images/cards-phone.png), put one Drive photo link in the property you use for the cover.
 
-- You need a Mac first
-- I’ve only used it on Mac, iPhone and iPad. Windows and Android are untested
-- No internet, no photos
-- You can’t upload photos from Obsidian
-- The link needs its own line. It won’t turn into a photo if there’s other text next to it
+## Pair an iPhone or iPad
 
-## Permissions
+**Stop screen sharing and recording first.** Anyone who captures the QR code can access your Drive.
 
-The plugin gets [read-only access](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) from Google. It can’t change your files or their sharing settings.
+With **1.1.0-beta.3** on both devices, select **Show QR code** in the plugin settings on your Mac. Scan it with the Camera app on your iPhone or iPad, then select **Connect** in Obsidian. If you can’t scan it, follow the [manual pairing steps](docs/setup.md#iphone).
 
-It can, however, see **every Drive file this account can access**, not only photos. Please enable it only in vaults you trust. Photos come straight from Google to the plugin.
+Once paired, your device can load photos with your Mac turned off. If you think someone saw the QR code or obtained both manual pairing details, [revoke access through Google](https://myaccount.google.com/connections). The QR code hides after 2 minutes. Neither that timeout nor disconnecting one device revokes the shared authorization.
 
-## Everything else
+## If a photo doesn’t appear
 
-Free, under the [MIT license](LICENSE). QR codes are drawn with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). The rest uses the Obsidian API and CodeMirror that come with Obsidian.
+Try the demo again. If it works, check your internet connection and open the photo in Drive with the same Google account. Make sure the link points to one photo and is the only text on its line.
 
-If something breaks, tell me in [GitHub Issues](https://github.com/vizance/google-drive-image-viewer/issues).
+The plugin fetches images directly from Google and stores credentials locally in Obsidian’s SecretStorage. It can’t upload photos or show Drive photos offline. Windows and Android are untested.
+
+[Report an issue](https://github.com/vizance/google-drive-image-viewer/issues) with your device, plugin version and the steps you took. Leave out private links, credentials and pairing details.
+
+## License
+
+Free under the [MIT license](LICENSE). Uses the Obsidian API and CodeMirror. [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) also uses the MIT license.
 
 Google Drive is a trademark of Google LLC. This plugin is not affiliated with Google or Obsidian.
