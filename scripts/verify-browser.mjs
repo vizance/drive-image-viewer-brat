@@ -8,10 +8,13 @@ const fixture=(await build({entryPoints:['scripts/host-fixture.js'],bundle:true,
 const {name:pluginName}=JSON.parse(await readFile('manifest.json','utf8'));
 const bundle=await readFile('main.js','utf8'),styles=await readFile('styles.css','utf8');
 assert(!/\p{Script=Han}/u.test(bundle+styles), 'English release still includes Chinese UI text');
+assert(!/iPhone(?! or iPad)/.test(bundle), 'Interface text names iPhone without iPad');
 const offline='https://drive-preview.invalid/demo',synthetic='https://drive.google.com/file/d/ExampleDriveId0000001/view?usp=sharing';
 const shots=process.env.SCREENSHOTS_DIR;
 if(shots)await mkdir(shots,{recursive:true});
 const chrome=':root{--background-primary:white;--background-secondary:#f6f6f6;--text-normal:#272729;--text-muted:#515255;--text-error:#aa3838;--radius-m:10px;--font-ui-medium:15px;--background-modifier-border:#d7d7db;--text-accent:#6554b9}*{box-sizing:border-box}body{margin:0;color:var(--text-normal);font:16px/1.55 system-ui,sans-serif} main{margin:0 auto;max-width:750px;padding:20px} h2{font-size:18px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #eee}h3{font-size:17px} code{font-size:13px;background:#f4f4f6;padding:5px;border-radius:6px}input,button{font:inherit;border-radius:7px;border:1px solid #d3d3da;background:white;padding:6px 12px;color:inherit}button{font-size:14px;font-weight:500}.mod-cta{background:#6554b9;color:white;border-color:#6554b9}a{color:#6153b4;overflow-wrap:anywhere}.cm-editor{height:580px;max-width:100%}.cm-scroller{overflow:auto!important}.cm-line{line-height:26px}.cm-content{font:15px system-ui;overflow-wrap:anywhere;white-space:pre-wrap!important}#reading p{margin:0}';
+// Close to Obsidian's default setting rows: cards with a muted description, stacked when narrow.
+const rows='.setting-item{position:relative;display:flex;align-items:flex-start;row-gap:12px;border-radius:12px;background:#f6f6f6;padding:16px;margin-bottom:8px}.setting-item-heading{background:none;padding:12px 0 4px;margin-bottom:4px}.setting-item-info{flex:1 1 auto;min-width:0;margin-inline-end:16px}.setting-item-name{color:var(--text-normal);font-size:15px;line-height:1.3}.setting-item-heading .setting-item-name{font-weight:600}.setting-item-description{color:var(--text-muted);font-size:13px;line-height:1.3;padding-top:4px;overflow:hidden}.setting-item-description:empty,.setting-item-control:empty{display:none}.setting-item-description code{background:#e9e9ec;padding:0 3px 2px}.setting-item-control{flex:1 1 auto;display:flex;justify-content:flex-end;align-items:center;gap:8px}.setting-item-control button{white-space:nowrap}.mod-warning{background:#c93a3a;color:white;border-color:#c93a3a}@media(max-width:400px){.setting-item:not(.setting-item-heading){flex-direction:column}.setting-item:not(.setting-item-heading) .setting-item-info{margin-inline-end:0;align-self:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control{width:100%;justify-content:flex-start}.setting-item:not(.setting-item-heading) .setting-item-control :is(button,input){width:100%;max-width:100%}}';
 async function shell(browser,width,phone,login=false){
  const p=await browser.newPage({viewport:{width,height:880},isMobile:phone,hasTouch:phone,deviceScaleFactor:1});
  const errors=[];p.on('pageerror',e=>{console.warn(e.message.slice(0,120));errors.push(e.message.slice(0,150))});
@@ -29,7 +32,7 @@ async function shell(browser,width,phone,login=false){
  await p.goto('https://fixture.invalid/');
  await p.evaluate(name=>{document.querySelector('h2').textContent=name},pluginName);
  await p.evaluate(phone=>{window.phone=phone;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.lastCopy=t}}})},phone);
- await p.addStyleTag({content:chrome+'\n'+styles});
+ await p.addStyleTag({content:chrome+rows+'\n'+styles});
  for(const content of [fixture,bundle])await p.addScriptTag({content});
  await p.evaluate(login=>window.qa.boot(login),login);
  return {p,async close(){await p.evaluate(()=>window.qa.close());await p.close();assert.deepEqual(errors,[])}};
@@ -58,6 +61,7 @@ async function checkSetup(browser,width,phone,label){
  assert(await p.locator('.div-auth').isVisible());
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert(await p.evaluate(()=>[...document.querySelectorAll('.div-auth button')].filter(b=>!b.hidden).every(b=>b.getBoundingClientRect().height>=44)));
+ if(phone&&width<=400)assert(await p.locator('.div-auth-field input').evaluateAll(all=>all.length===2&&all.every(el=>el.getBoundingClientRect().width>=el.closest('.setting-item').clientWidth-33)));
  await shot(p,label);
  await btn(p,'Copy demo link').click();
  assert.equal(await p.evaluate(()=>window.lastCopy),offline);
@@ -285,18 +289,19 @@ try{
  const desktop=await shell(chromium,1000,false,true),mobile=await shell(webkit,390,true);
  const a=desktop.p,b=mobile.p;
  await a.evaluate(()=>qa.showTab());await b.evaluate(()=>qa.showTab());
- await btn(a,'Pair iPhone').click();await btn(a,'Copy encrypted data').click();
+ await btn(a,'Start pairing').click();await btn(a,'Copy encrypted data').click();
+ assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  const packet=await a.evaluate(()=>window.lastCopy);
  const key=await a.locator('.div-auth-key').textContent();
  assert(packet.startsWith('DIV1.')&&!packet.includes(key)&&!packet.includes('mock-long-session'));
  await b.locator('input[type=password]').first().fill(packet);
  await b.locator('input[type=password]').nth(1).fill(key);
  await btn(b,'Finish pairing').click();
- await btn(b,'Disconnect this device').waitFor();
+ await btn(b,'Disconnect').waitFor();
  assert.deepEqual(await b.evaluate(()=>qa.traffic),['oauth']);
  await btn(a,'Hide pairing details').click();
  for(const p of [a,b]){
-   await btn(p,'Disconnect this device').click();
+   await btn(p,'Disconnect').click();
    assert(!await p.evaluate(()=>[...qa.secretMap.values()].some(Boolean)));
  }
  await desktop.close();await mobile.close();

@@ -29,19 +29,24 @@ export class AuthController {
   dispose() { this.tab.hide(); this.state.dispose(); }
 }
 
-function button(parent: HTMLElement, label: string, action: () => void, primary = false) {
-  const btn = parent.createEl('button', { text: label, attr: { type: 'button' } });
-  if (primary) btn.classList.add('mod-cta');
-  btn.onclick = action;
-  return btn;
+type Look = 'plain' | 'cta' | 'warning';
+function action(row: Setting, label: string, run: () => void, look: Look = 'plain') {
+  let el!: HTMLButtonElement;
+  row.addButton(btn => {
+    btn.setButtonText(label).onClick(run);
+    if (look === 'cta') btn.setCta();
+    if (look === 'warning') btn.setWarning();
+    el = btn.buttonEl;
+  });
+  return el;
 }
-function link(parent: HTMLElement, text: string, href: string) {
-  parent.createEl('a', { text, attr: { href, target: '_blank', rel: 'noopener noreferrer' } });
-}
-function password(parent: HTMLElement, text: string, limit: number) {
-  const label = parent.createEl('label', { text });
-  return label.createEl('input', { attr: { type: 'password', autocomplete: 'off', autocorrect: 'off',
-    autocapitalize: 'off', spellcheck: 'false', maxlength: String(limit), 'aria-label': text } });
+function password(row: Setting, label: string, limit: number) {
+  let el!: HTMLInputElement;
+  row.setClass('div-auth-field').addText(text => { el = text.inputEl; });
+  const attrs = { type: 'password', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off',
+    spellcheck: 'false', maxlength: String(limit), 'aria-label': label };
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  return el;
 }
 
 class DriveSettings extends PluginSettingTab {
@@ -79,13 +84,13 @@ class DriveSettings extends PluginSettingTab {
     this.status.classList.toggle('div-auth-error', failed);
   }
 
-  private async run(btn: HTMLButtonElement, hint: string, work: (signal: AbortSignal) => Promise<void>) {
+  private async run(row: Setting, btn: HTMLButtonElement, hint: string, work: (signal: AbortSignal) => Promise<void>) {
     if (this.operation) return;
     const op = new AbortController();
     this.operation = op;
     btn.disabled = true;
     this.message(hint);
-    const stop = button(btn.parentElement!, 'Cancel', () => this.display());
+    const stop = action(row, 'Cancel', () => this.display());
     try {
       await work(op.signal);
     } catch (e) {
@@ -104,43 +109,40 @@ class DriveSettings extends PluginSettingTab {
     this.clearInputs();
     root.replaceChildren();
     const panel = root.createDiv({ cls: 'div-auth' });
-    const connect = panel.createDiv({ cls: 'div-auth-group' });
+    const connect = panel.createDiv();
     this.status = panel.createDiv({ cls: 'div-auth-status', attr: { role: 'status', 'aria-live': 'polite' } });
-    if (this.state.connected()) this.connectedPanel(connect);
-    else {
-      new Setting(connect).setName(Platform.isDesktopApp ? 'Connect Google Drive' : 'Pair with your Mac').setHeading();
-      connect.createEl('p', { text: 'Read-only access lets this plugin view and download all files in your Google Drive. Use it only on your own devices and in vaults you trust.' });
-      if (Platform.isDesktopApp) this.desktopPanel(connect);
-      else this.mobilePanel(connect);
-    }
-    const example = panel.createDiv({ cls: 'div-auth-group' });
-    new Setting(example).setName('Try the demo').setHeading();
-    example.createEl('p', { text: 'Paste the link on its own line in Live Preview or Reading view. No sign-in required.' });
-    example.createEl('code', { text: demo });
-    const result = example.createDiv({ attr: { role: 'status' } });
-    button(example, 'Copy demo link', () => {
+    const connected = this.state.connected();
+    new Setting(connect).setName('Google Drive')
+      .setDesc(connected ? 'Connected on this device.' : 'Not connected on this device.');
+    if (connected) this.connectedPanel(connect);
+    else if (Platform.isDesktopApp) this.desktopPanel(connect);
+    else this.mobilePanel(connect);
+    const example = new Setting(panel).setName('Try the demo')
+      .setDesc('Paste the link on its own line in Live Preview or Reading view. No sign-in required.');
+    example.descEl.createDiv().createEl('code', { text: demo });
+    const result = panel.createDiv({ attr: { role: 'status' } });
+    action(example, 'Copy demo link', () => {
       void this.copy(demo, result, 'Copied. Paste the link on a blank line in a note.');
     });
   }
 
   private desktopPanel(group: HTMLElement) {
-    const steps = group.createEl('ol');
-    const first = steps.createEl('li');
-    link(first, 'Create a personal Google OAuth client', 'https://console.cloud.google.com/auth/overview/personal');
-    first.append('. Choose Desktop app and download the JSON file.');
-    const second = steps.createEl('li');
-    second.append('In the same project, ');
-    link(second, 'enable the Google Drive API', 'https://console.cloud.google.com/apis/library/drive.googleapis.com');
-    second.append('.');
-    steps.createEl('li', { text: 'Choose the JSON file and sign in to the account that holds your images. Keep the file outside your vault.' });
+    const client = new Setting(group).setName('1. Create a Google OAuth client')
+      .setDesc('Choose Desktop app and download the JSON file. Keep the file outside your vault.');
+    action(client, 'Open Google Cloud', () => { window.open('https://console.cloud.google.com/auth/overview/personal', '_blank'); });
+    const api = new Setting(group).setName('2. Turn on the Google Drive API')
+      .setDesc('Use the same Google Cloud project as in step 1.');
+    action(api, 'Open API page', () => { window.open('https://console.cloud.google.com/apis/library/drive.googleapis.com', '_blank'); });
+    const login = new Setting(group).setName('3. Sign in with the JSON file')
+      .setDesc('Sign in to the account that holds your images. Read-only access lets this plugin view and download all files in your Google Drive, so use it only on your own devices and in vaults you trust.');
     const input = group.createEl('input', { attr: { type: 'file', accept: '.json,application/json' } });
     input.hidden = true;
-    const start = button(group, 'Choose JSON and sign in', () => input.click(), true);
+    const start = action(login, 'Choose JSON and sign in', () => input.click(), 'cta');
     input.onchange = () => {
       const file = input.files?.[0];
       input.value = '';
       if (!file || !Platform.isDesktopApp) return;
-      void this.run(start, 'Finish signing in to Google in your browser, then return here.', async signal => {
+      void this.run(login, start, 'Finish signing in to Google in your browser, then return here.', async signal => {
         if (file.size > 32768) throw new AuthError('This file is too large. Choose the Desktop app JSON file from Google Cloud.');
         const credentials = desktopClient(await file.text());
         if (signal.aborted) return;
@@ -157,71 +159,79 @@ class DriveSettings extends PluginSettingTab {
   }
 
   private mobilePanel(group: HTMLElement) {
-    group.createEl('p', { text: 'On your Mac, open the plugin settings and select Pair iPhone. Paste the encrypted data using Universal Clipboard, then type the code shown on your Mac. Hyphens are optional.' });
-    const packet = password(group, 'Encrypted data', 12000);
-    const code = password(group, 'Pairing code', 128);
-    const toggle = button(group, 'Show code', () => {
+    new Setting(group).setName('Pair with your Mac').setHeading()
+      .setDesc('Read-only access lets this plugin view and download all files in your Google Drive. Use it only on your own devices and in vaults you trust.');
+    const data = new Setting(group).setName('Encrypted data')
+      .setDesc('On your Mac, open the plugin settings and select Start pairing, then Copy encrypted data. Paste it here using Universal Clipboard.');
+    const packet = password(data, 'Encrypted data', 12000);
+    const pairing = new Setting(group).setName('Pairing code')
+      .setDesc('Type the code shown on your Mac. Hyphens are optional.');
+    const code = password(pairing, 'Pairing code', 128);
+    const toggle = action(pairing, 'Show code', () => {
       const reveal = code.type === 'password';
       code.type = reveal ? 'text' : 'password';
       toggle.textContent = reveal ? 'Hide code' : 'Show code';
       toggle.setAttribute('aria-pressed', String(reveal));
     });
     toggle.setAttribute('aria-pressed', 'false');
-    const submit = button(group, 'Finish pairing', () => {
-      const data = packet.value;
+    const submit = action(pairing, 'Finish pairing', () => {
+      const encrypted = packet.value;
       const key = code.value;
-      if (!data.trim() || !key.trim()) { this.message('Enter both the encrypted data and the pairing code.', true); return; }
+      if (!encrypted.trim() || !key.trim()) { this.message('Enter both the encrypted data and the pairing code.', true); return; }
       if (code.type === 'text') toggle.click();
       packet.value = '';
       code.value = '';
-      void this.run(submit, 'Checking access with Google…', signal => this.state.link(data, key, signal));
-    }, true);
+      void this.run(pairing, submit, 'Checking access with Google…', signal => this.state.link(encrypted, key, signal));
+    }, 'cta');
     code.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
   }
 
   private connectedPanel(group: HTMLElement) {
-    new Setting(group).setName('Connected to Google Drive').setHeading();
-    group.createEl('p', { text: 'Paste a Google Drive image link on its own line. The image stays out of your vault.' });
     if (Platform.isDesktopApp) {
-      const pair = button(group, 'Pair iPhone', () => {
-        void this.run(pair, 'Preparing pairing details…', async signal => {
+      const row = new Setting(group).setName('Pair an iPhone or iPad')
+        .setDesc('Show the same photos on another device. It connects on its own, even when this Mac is off.');
+      const pair = action(row, 'Start pairing', () => {
+        void this.run(row, pair, 'Preparing pairing details…', async signal => {
           const data = await this.state.pairing();
           if (signal.aborted) return;
           this.message('');
-          this.showPacket(group, data);
+          this.showPacket(row, data);
           pair.hidden = true;
         });
-      }, true);
+      }, 'cta');
     }
-    const local = group.createDiv({ cls: 'div-auth-details' });
-    const sentence = local.createEl('p', { text: 'Disconnecting removes access on this device only. To revoke access on all devices, open your ' });
-    link(sentence, 'Google Account', 'https://myaccount.google.com/connections');
-    sentence.append('.');
-    button(local, 'Disconnect this device', () => {
+    const local = new Setting(group).setName('Disconnect this device')
+      .setDesc('Removes access on this device only. To revoke access on all devices, open your ');
+    local.descEl.createEl('a', { text: 'Google Account',
+      attr: { href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener noreferrer' } });
+    local.descEl.append('.');
+    action(local, 'Disconnect', () => {
       try { this.state.disconnect(); }
       catch { this.message('Could not disconnect this device. Revoke access in your Google Account.', true); }
-    });
+    }, 'warning');
   }
 
-  private showPacket(group: HTMLElement, data: { packet: string; code: string; expires: number }) {
-    const box = group.createDiv({ cls: 'div-auth-pack' });
-    group.querySelector('.div-auth-details')?.before(box);
-    box.createEl('p', { text: 'Finish pairing within 10 minutes. Never share or screenshot these details. Keep the encrypted data and code separate.' });
+  private showPacket(row: Setting, data: { packet: string; code: string; expires: number }) {
+    action(row, 'Hide pairing details', () => this.display());
+    const box = row.settingEl.parentElement!.createDiv();
+    row.settingEl.after(box);
+    const encrypted = new Setting(box).setName('Encrypted data')
+      .setDesc('Paste this on your iPhone or iPad within 10 minutes. Never share or screenshot it.');
     const note = box.createDiv({ attr: { role: 'status' } });
-    button(box, 'Copy encrypted data', () => {
-      void this.copy(data.packet, note, 'Copied. Paste it into Encrypted data on your iPhone.');
-    }, true);
+    action(encrypted, 'Copy encrypted data', () => {
+      void this.copy(data.packet, note, 'Copied. Paste it into Encrypted data on your iPhone or iPad.');
+    }, 'cta');
     const manual = box.createEl('details');
     manual.createEl('summary', { text: 'Copy encrypted data manually' });
     const field = manual.createEl('textarea', { attr: { readonly: '', spellcheck: 'false', 'aria-label': 'Encrypted data' } });
     field.value = data.packet;
     field.onclick = () => field.select();
-    box.createEl('p', { text: 'Type this pairing code on your iPhone.' });
-    box.createEl('code', { text: data.code, cls: 'div-auth-key' });
-    button(box, 'Hide pairing details', () => this.display());
+    new Setting(box).setName('Pairing code').setClass('div-auth-field')
+      .setDesc('Type this code on your iPhone or iPad. Keep it separate from the encrypted data. Never share or screenshot it.')
+      .controlEl.createEl('code', { text: data.code, cls: 'div-auth-key' });
     this.expiration = window.setTimeout(() => {
       this.display();
-      this.message('Pairing details expired. Select Pair iPhone to start again.');
+      this.message('Pairing details expired. Select Start pairing to try again.');
     }, Math.max(0, data.expires - Date.now()));
   }
 

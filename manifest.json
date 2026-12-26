@@ -1,7 +1,7 @@
 {
   "id": "drive-image-viewer",
-  "name": "google-drive-image-viewer",
-  "version": "1.0.0",
+  "name": "Google Drive Image Viewer",
+  "version": "1.0.1",
   "minAppVersion": "1.11.4",
   "description": "View private Google Drive photos in your notes without saving image attachments to your vault.",
   "author": "vizance",

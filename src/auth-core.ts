@@ -100,7 +100,7 @@ export async function exchange(
   } else throw new AuthError(authFailed);
   const { status, data } = await send(params).catch(() => { throw new AuthError(authFailed); });
   if (record(data) && data.error === 'invalid_grant') {
-    throw new InvalidGrant('Google access has expired or been revoked. Sign in again on your Mac, then pair your iPhone.');
+    throw new InvalidGrant('Google access has expired or been revoked. Sign in again on your Mac, then pair your iPhone or iPad.');
   }
   if (status !== 200 || !record(data) || !field(data.access_token) ||
     typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer' ||

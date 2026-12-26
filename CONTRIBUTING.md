@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-If a photo does not appear, try **Settings → google-drive-image-viewer → Copy demo link** and paste it on its own line in Live Preview. The demo works without signing in.
+If a photo does not appear, try **Settings → Google Drive Image Viewer → Copy demo link** and paste it on its own line in Live Preview. The demo works without signing in.
 
 In a [GitHub issue](https://github.com/vizance/google-drive-image-viewer/issues/new), include your device, Obsidian and plugin versions, view mode, steps to reproduce, and whether the demo worked. Describe what you expected and what happened.
 

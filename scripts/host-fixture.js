@@ -51,10 +51,11 @@ class MarkdownRenderChild extends Component{constructor(el){super();this.contain
 class PluginSettingTab{constructor(app,plugin){this.app=app;this.plugin=plugin;this.containerEl=document.querySelector('#settings')}}
 class Setting{
   constructor(el){this.settingEl=el.createDiv('setting-item');this.infoEl=this.settingEl.createDiv('setting-item-info');this.nameEl=this.infoEl.createDiv('setting-item-name');this.descEl=this.infoEl.createDiv('setting-item-description');this.controlEl=this.settingEl.createDiv('setting-item-control')}
-  setName(n){this.nameEl.append(n);return this} setDesc(d){this.descEl.append(d);return this}
+  setName(n){this.nameEl.replaceChildren(n);return this} setDesc(d){this.descEl.replaceChildren(d);return this}
   setHeading(){this.settingEl.classList.add('setting-item-heading');return this}
   setClass(c){this.settingEl.classList.add(c);return this}
-  addButton(fn){const buttonEl=this.controlEl.createEl('button');fn({buttonEl,setButtonText(t){buttonEl.textContent=t;return this},setCta(){buttonEl.classList.add('mod-cta');return this},onClick(cb){buttonEl.onclick=cb;return this},setWarning(){return this},setDisabled(d){buttonEl.disabled=d;return this}});return this}
+  addButton(fn){const buttonEl=this.controlEl.createEl('button');fn({buttonEl,setButtonText(t){buttonEl.textContent=t;return this},setCta(){buttonEl.classList.add('mod-cta');return this},onClick(cb){buttonEl.onclick=cb;return this},setWarning(){buttonEl.classList.add('mod-warning');return this},setDisabled(d){buttonEl.disabled=d;return this}});return this}
+  addText(fn){const inputEl=this.controlEl.createEl('input',{type:'text'});inputEl.spellcheck=false;fn({inputEl,setPlaceholder(t){inputEl.placeholder=t;return this},setValue(v){inputEl.value=v;return this},getValue(){return inputEl.value},onChange(cb){inputEl.oninput=()=>cb(inputEl.value);return this}});return this}
 }
 class Modal extends Component{constructor(a){super();this.app=a;this.modalEl=document.createElement('div');this.titleEl=this.modalEl.createEl('h3');this.contentEl=this.modalEl.createDiv()}open(){document.body.append(this.modalEl);this.onOpen?.()}close(){this.onClose?.();this.modalEl.remove()}setTitle(s){this.titleEl.textContent=s}}
 const scope='https://www.googleapis.com/auth/drive.readonly';

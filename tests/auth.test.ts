@@ -1,9 +1,64 @@
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Plugin } from 'obsidian';
+import { AuthController } from '../src/auth';
 import {
   callback, consentUrl, desktopClient, exchange, newProof, PAIR_TTL, READ_SCOPE,
   seal, unseal, type Exchange, type Grant,
 } from '../src/auth-core';
 import { LocalSession } from '../src/auth-state';
+
+const host = vi.hoisted(() => ({
+  platform: { isDesktopApp: true }, request: vi.fn(), signIn: vi.fn(),
+}));
+vi.mock('../src/auth-loopback', () => ({ signIn: host.signIn }));
+vi.mock('obsidian', () => {
+  type Options = { cls?: string; text?: string; attr?: Record<string, string> };
+  function createEl(this: HTMLElement, tag: string, options: Options = {}) {
+    const el = this.ownerDocument.createElement(tag);
+    if (options.cls) el.className = options.cls;
+    if (options.text) el.textContent = options.text;
+    for (const [key, value] of Object.entries(options.attr ?? {})) el.setAttribute(key, value);
+    this.append(el);
+    return el;
+  }
+  Object.assign(HTMLElement.prototype, {
+    createEl, createDiv(this: HTMLElement, options?: Options) { return createEl.call(this, 'div', options); },
+  });
+  class Setting {
+    settingEl: HTMLElement; nameEl: HTMLElement; descEl: HTMLElement; controlEl: HTMLElement;
+    constructor(parent: HTMLElement) {
+      this.settingEl = parent.createDiv({ cls: 'setting-item' });
+      const info = this.settingEl.createDiv({ cls: 'setting-item-info' });
+      this.nameEl = info.createDiv({ cls: 'setting-item-name' });
+      this.descEl = info.createDiv({ cls: 'setting-item-description' });
+      this.controlEl = this.settingEl.createDiv({ cls: 'setting-item-control' });
+    }
+    setName(text: string) { this.nameEl.textContent = text; return this; }
+    setDesc(text: string) { this.descEl.textContent = text; return this; }
+    setHeading() { return this.setClass('setting-item-heading'); }
+    setClass(name: string) { this.settingEl.classList.add(name); return this; }
+    addText(build: (text: { inputEl: HTMLInputElement }) => void) {
+      build({ inputEl: this.controlEl.createEl('input', { attr: { type: 'text' } }) });
+      return this;
+    }
+    addButton(build: (button: unknown) => void) {
+      const buttonEl = this.controlEl.createEl('button');
+      const button = {
+        buttonEl,
+        setButtonText(text: string) { buttonEl.textContent = text; return button; },
+        setCta() { buttonEl.classList.add('mod-cta'); return button; },
+        setWarning() { buttonEl.classList.add('mod-warning'); return button; },
+        onClick(run: () => void) { buttonEl.addEventListener('click', run); return button; },
+      };
+      build(button);
+      return this;
+    }
+  }
+  class PluginSettingTab { containerEl = document.body.appendChild(document.createElement('div')); }
+  return { Platform: host.platform, PluginSettingTab, Setting, requestUrl: host.request };
+});
 
 const demo: Grant = { clientId: '1234-local-example.apps.googleusercontent.com',
   clientSecret: 'example-credentials', refresh: 'example-grant' };
@@ -133,6 +188,243 @@ describe('Encrypted cross-device transfer', () => {
       await expect(pending).rejects.toThrow('Google Drive is disconnected');
       expect(local.connected()).toBe(false);
       expect(store.setSecret).toHaveBeenCalledTimes(action === 'disconnect' ? 1 : 0);
+    }
+  });
+});
+
+const read = (path: string) => readFileSync(path, 'utf8');
+const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+describe('Settings page', () => {
+  type Tab = { containerEl: HTMLElement; display(): void; hide(): void };
+  let controller: AuthController | undefined;
+  let copied: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>;
+  let opened: ReturnType<typeof vi.spyOn>;
+
+  function open(connected: boolean, desktop = true) {
+    host.platform.isDesktopApp = desktop;
+    const saved = new Map(connected ? [['drive-image-viewer-google-grant', JSON.stringify(demo)]] : []);
+    const secretStorage = {
+      getSecret: (id: string) => saved.get(id) ?? null,
+      setSecret: (id: string, value: string) => { saved.set(id, value); },
+    };
+    let tab!: Tab;
+    controller = new AuthController({
+      app: { secretStorage }, addSettingTab: (value: unknown) => { tab = value as Tab; },
+    } as unknown as Plugin, vi.fn());
+    controller.setup();
+    tab.display();
+    const root = tab.containerEl;
+    const find = (label: string) => [...root.querySelectorAll('button')].find(el => el.textContent === label);
+    return {
+      tab, root, saved, find,
+      click(label: string) {
+        const el = find(label);
+        if (!el) throw new Error('Missing button: ' + label);
+        el.click();
+      },
+      status: () => root.querySelector<HTMLElement>('.div-auth-status')!,
+      rows: () => [...root.querySelectorAll<HTMLElement>('.setting-item')].map(el => ({
+        el,
+        title: el.querySelector('.setting-item-name')!.textContent!,
+        text: el.querySelector('.setting-item-description')!.textContent!,
+        buttons: [...el.querySelectorAll('button')].filter(b => !b.hidden).map(b => b.textContent),
+      })),
+      field: (label: string) => root.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!,
+    };
+  }
+  const titles = (page: ReturnType<typeof open>) => page.rows().map(row => row.title);
+  function choose(page: ReturnType<typeof open>, content: string) {
+    const input = page.root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { configurable: true,
+      value: [{ size: content.length, text: async () => content }] });
+    input.dispatchEvent(new Event('change'));
+  }
+  const desktopFile = JSON.stringify({ installed: { client_id: demo.clientId, client_secret: demo.clientSecret } });
+
+  beforeEach(() => {
+    copied = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
+    opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    host.request.mockReset().mockResolvedValue({ status: 200, json: response().data });
+    host.signIn.mockReset();
+  });
+  afterEach(() => {
+    controller?.dispose();
+    controller = undefined;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('identifies itself as Google Drive Image Viewer 1.0.1 under the same plugin ID', () => {
+    expect(JSON.parse(read('manifest.json'))).toMatchObject({
+      name: 'Google Drive Image Viewer', id: 'drive-image-viewer', version: '1.0.1',
+    });
+  });
+  it.each([
+    [true, true, 'Connected on this device.'], [true, false, 'Connected on this device.'],
+    [false, true, 'Not connected on this device.'], [false, false, 'Not connected on this device.'],
+  ])('shows the connection first (connected %s, desktop %s)', (connected, desktop, text) => {
+    expect(open(connected, desktop).rows()[0]).toMatchObject({ title: 'Google Drive', text, buttons: [] });
+  });
+  it('lists desktop setup as three rows with one button each and a single call to action', () => {
+    const page = open(false);
+    expect(titles(page)).toEqual(['Google Drive', '1. Create a Google OAuth client',
+      '2. Turn on the Google Drive API', '3. Sign in with the JSON file', 'Try the demo']);
+    const steps = page.rows().slice(1, 4);
+    expect(steps.map(row => row.buttons)).toEqual([['Open Google Cloud'], ['Open API page'], ['Choose JSON and sign in']]);
+    for (const { text } of steps) expect(text).toMatch(/^[^.]+\.( [^.]+\.)?$/);
+    expect(steps[2].text).toContain('view and download all files in your Google Drive');
+    expect([...page.root.querySelectorAll('.mod-cta')].map(el => el.textContent)).toEqual(['Choose JSON and sign in']);
+    page.click('Open Google Cloud');
+    page.click('Open API page');
+    expect(opened.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      'https://console.cloud.google.com/auth/overview/personal',
+      'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+    ]);
+  });
+  it('lists connected desktop actions as rows', () => {
+    const page = open(true);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Disconnect this device', 'Try the demo']);
+    const [, pair, local] = page.rows();
+    expect(pair.buttons).toEqual(['Start pairing']);
+    expect(pair.text).not.toBe('');
+    expect(local.buttons).toEqual(['Disconnect']);
+    expect(local.text).toBe('Removes access on this device only. To revoke access on all devices, open your Google Account.');
+    expect(local.el.querySelector('a')!.href).toBe('https://myaccount.google.com/connections');
+    expect(page.find('Disconnect')!.classList.contains('mod-warning')).toBe(true);
+  });
+  it('does not offer pairing from a connected phone or tablet', () => {
+    expect(titles(open(true, false))).toEqual(['Google Drive', 'Disconnect this device', 'Try the demo']);
+  });
+  it('labels both mobile pairing fields and says where each value comes from', () => {
+    const page = open(false, false);
+    expect(titles(page)).toEqual(['Google Drive', 'Pair with your Mac', 'Encrypted data', 'Pairing code', 'Try the demo']);
+    const [, heading, data, code] = page.rows();
+    expect(heading.el.classList.contains('setting-item-heading')).toBe(true);
+    expect(heading.text).toContain('view and download all files in your Google Drive');
+    expect(data.text).toContain('On your Mac');
+    expect(data.text).toContain('Start pairing');
+    expect(code.text).toContain('shown on your Mac');
+    expect(code.buttons).toEqual(['Show code', 'Finish pairing']);
+    for (const [label, limit] of [['Encrypted data', '12000'], ['Pairing code', '128']]) {
+      const field = page.field(label);
+      expect(field.closest('.div-auth-field')).not.toBeNull();
+      expect(field.type).toBe('password');
+      expect(Object.fromEntries(['autocomplete', 'autocorrect', 'autocapitalize', 'spellcheck', 'maxlength']
+        .map(name => [name, field.getAttribute(name)]))).toEqual({
+        autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: limit });
+    }
+  });
+  it('shows and hides the code, and asks for both values', () => {
+    const page = open(false, false);
+    page.click('Show code');
+    expect(page.field('Pairing code').type).toBe('text');
+    expect(page.find('Hide code')!.getAttribute('aria-pressed')).toBe('true');
+    page.click('Hide code');
+    expect(page.field('Pairing code').type).toBe('password');
+    page.click('Finish pairing');
+    expect(page.status().textContent).toBe('Enter both the encrypted data and the pairing code.');
+    expect(page.status().classList.contains('div-auth-error')).toBe(true);
+  });
+  it('clears both values on submit, then connects the device', async () => {
+    const page = open(false, false);
+    const transfer = await seal(demo);
+    const [data, code] = [page.field('Encrypted data'), page.field('Pairing code')];
+    data.value = transfer.packet;
+    code.value = transfer.code;
+    page.click('Finish pairing');
+    expect([data.value, code.value]).toEqual(['', '']);
+    expect(page.status().textContent).toBe('Checking access with Google…');
+    await vi.waitFor(() => expect(page.rows()[0].text).toBe('Connected on this device.'));
+    expect(page.saved.get('drive-image-viewer-google-grant')).toBe(JSON.stringify(demo));
+  });
+  it('clears typed values when the page closes', () => {
+    const page = open(false, false);
+    const field = page.field('Encrypted data');
+    field.value = 'typed';
+    page.tab.hide();
+    expect(field.value).toBe('');
+    expect(page.root.childElementCount).toBe(0);
+  });
+  it('signs in from the chosen file and reports a wrong file', async () => {
+    host.signIn.mockResolvedValue({ code: 'example-code', redirect: 'http://127.0.0.1:8101/', verifier: 'example' });
+    host.request.mockResolvedValue({ status: 200, json: { ...response().data, refresh_token: demo.refresh } });
+    const page = open(false);
+    choose(page, '{}');
+    await vi.waitFor(() => expect(page.status().textContent).toContain('Desktop app client'));
+    expect(page.status().classList.contains('div-auth-error')).toBe(true);
+    await settle();
+    choose(page, desktopFile);
+    await vi.waitFor(() => expect(page.rows()[0].text).toBe('Connected on this device.'));
+    expect(host.signIn).toHaveBeenCalledOnce();
+  });
+  it('cancels a pending sign-in from the same row', async () => {
+    host.signIn.mockReturnValue(new Promise(() => {}));
+    const page = open(false);
+    choose(page, desktopFile);
+    await vi.waitFor(() => expect(host.signIn).toHaveBeenCalledOnce());
+    expect(page.status().textContent).toBe('Finish signing in to Google in your browser, then return here.');
+    expect(page.rows()[3].buttons).toEqual(['Choose JSON and sign in', 'Cancel']);
+    expect(page.find('Choose JSON and sign in')!.disabled).toBe(true);
+    page.click('Cancel');
+    expect((host.signIn.mock.calls[0][1] as AbortSignal).aborted).toBe(true);
+    expect(page.rows()[3].buttons).toEqual(['Choose JSON and sign in']);
+    expect(page.status().textContent).toBe('');
+  });
+  it('shows pairing details under the pairing row until they are hidden', async () => {
+    const page = open(true);
+    page.click('Start pairing');
+    await vi.waitFor(() => expect(page.find('Copy encrypted data')).toBeDefined());
+    await settle();
+    expect(titles(page)).toEqual(['Google Drive', 'Pair an iPhone or iPad', 'Encrypted data', 'Pairing code',
+      'Disconnect this device', 'Try the demo']);
+    expect(page.rows()[1].buttons).toEqual(['Hide pairing details']);
+    page.click('Copy encrypted data');
+    await settle();
+    const packet = copied.mock.calls[0][0];
+    const code = page.root.querySelector('.div-auth-key')!.textContent!;
+    expect(await unseal(packet, code)).toEqual(demo);
+    expect(page.root.textContent).toContain('Copied. Paste it into Encrypted data on your iPhone or iPad.');
+    expect(page.root.querySelector('textarea')!.value).toBe(packet);
+    page.click('Hide pairing details');
+    expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
+    expect(page.rows()[1].buttons).toEqual(['Start pairing']);
+  });
+  it('removes expired pairing details and says how to start again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const page = open(true);
+    page.click('Start pairing');
+    await vi.waitFor(() => expect(page.root.querySelector('.div-auth-key')).not.toBeNull());
+    await vi.advanceTimersByTimeAsync(PAIR_TTL);
+    expect(page.root.querySelector('.div-auth-key, textarea')).toBeNull();
+    expect(page.status().textContent).toBe('Pairing details expired. Select Start pairing to try again.');
+  });
+  it('disconnects this device', () => {
+    const page = open(true);
+    page.click('Disconnect');
+    expect(page.saved.get('drive-image-viewer-google-grant')).toBe('');
+    expect(page.rows()[0].text).toBe('Not connected on this device.');
+  });
+  it('offers the demo link as a row', async () => {
+    const page = open(false);
+    const row = page.rows().at(-1)!;
+    expect(row.buttons).toEqual(['Copy demo link']);
+    expect(row.el.querySelector('code')!.textContent).toBe('https://drive-preview.invalid/demo');
+    page.click('Copy demo link');
+    await settle();
+    expect(copied).toHaveBeenCalledWith('https://drive-preview.invalid/demo');
+    expect(page.root.textContent).toContain('Copied. Paste the link on a blank line in a note.');
+  });
+  it('leaves colours to the theme and avoids raw HTML and inline styles', () => {
+    expect(read('src/auth.css').match(/^.*color:.*$/gm)).toEqual([
+      '.div-auth .div-auth-status.div-auth-error { color: var(--text-error); }']);
+    expect(read('src/auth.ts')).not.toMatch(/innerHTML|\.style\b/);
+  });
+  it('names iPhone or iPad wherever the interface names the paired device', () => {
+    for (const file of ['src/auth.ts', 'src/auth-core.ts', 'src/auth-state.ts']) {
+      expect(read(file)).not.toMatch(/iPhone(?! or iPad)/);
     }
   });
 });

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.1
+
+The settings page was hard to read inside Obsidian: long grey paragraphs, a numbered list and loose buttons. It now uses the same rows as other Obsidian settings. The connection status comes first, followed by one row for each step or action, and the text follows your theme.
+
+The plugin now appears as **Google Drive Image Viewer** instead of a name joined by hyphens. Pairing also works on iPad, so the settings and guides now say “iPhone or iPad”. The pairing button on your Mac is now **Start pairing**.
+
+The plugin ID and Google permissions are unchanged. Your existing connection carries over.
+
+---
+
+原本的設定頁在 Obsidian 裡不好讀，有大段灰字、編號清單和零散的按鈕。現在改用和其他 Obsidian 設定相同的排列方式：最上面先顯示連線狀態，接著一個步驟或動作一列，文字顏色也會跟著你的主題。
+
+外掛名稱原本是一串用連字號接起來的英文，現在顯示為 **Google Drive Image Viewer**。iPad 也能配對，所以設定頁和教學都改成「iPhone 或 iPad」。Mac 上的配對按鈕改名為 **Start pairing**。
+
+外掛 ID 和 Google 授權範圍維持不變，原有的連線會保留。
+
 ## 1.0.0
 
 Paste a Google Drive photo link on its own line in Live Preview to see the photo in your note. You can keep the photo **Restricted** in Drive. Only the link syncs with your vault.
